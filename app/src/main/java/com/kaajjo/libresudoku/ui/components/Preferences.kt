@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,7 +26,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaajjo.libresudoku.R
 import com.kaajjo.libresudoku.ui.theme.LibreSudokuTheme
 import com.kaajjo.libresudoku.ui.util.LightDarkPreview
@@ -40,16 +41,17 @@ fun PreferenceRow(
     subtitle: String? = null,
     enabled: Boolean = true,
     action: @Composable (() -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(0.dp)
+    shape: Shape = RoundedCornerShape(0.dp),
+    showIconContainer: Boolean = true
 ) {
-    val height = if (subtitle != null) 85.dp else 65.dp
+    val height = if (subtitle != null) 72.dp else 60.dp
+    val contentAlpha = if (enabled) 1f else 0.38f
 
-    val titleStyle = MaterialTheme.typography.titleLarge.copy(
-        color = MaterialTheme.colorScheme.onSurface,
-        fontSize = 20.sp
+    val titleStyle = MaterialTheme.typography.titleMedium.copy(
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
     )
     val subtitleTextStyle = MaterialTheme.typography.bodyMedium.copy(
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
     )
 
     Row(
@@ -66,30 +68,42 @@ fun PreferenceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (painter != null) {
-            Icon(
-                painter = painter,
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .size(24.dp),
-                contentDescription = null,
-            )
+            Box(Modifier.padding(start = 16.dp, end = 14.dp)) {
+                if (showIconContainer) {
+                    Surface(
+                        modifier = Modifier.size(38.dp),
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(painter = painter, contentDescription = null, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                } else {
+                    Icon(
+                        painter = painter,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
+                    )
+                }
+            }
         }
         Column(
             Modifier
-                .padding(horizontal = if (painter != null) 0.dp else 16.dp)
+                .padding(start = if (painter != null) 0.dp else 16.dp, end = 16.dp)
                 .weight(1f),
         ) {
             Text(
                 text = title,
-                style = titleStyle,
-                color = titleStyle.color.copy(alpha = if (enabled) 1f else 0.6f)
+                style = titleStyle
             )
             if (subtitle != null) {
                 Text(
                     modifier = Modifier.padding(top = 4.dp),
                     text = subtitle,
-                    style = subtitleTextStyle,
-                    color = subtitleTextStyle.color.copy(alpha = 0.75f),
+                    style = subtitleTextStyle
                 )
             }
         }
@@ -98,11 +112,38 @@ fun PreferenceRow(
                 Modifier
                     .widthIn(min = 56.dp)
                     .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
             ) {
                 action()
             }
         }
     }
+}
+
+/**
+ * Rounded settings section. Place [PreferenceGroupDivider] between rows so callers can
+ * choose which items belong together, including conditional rows and custom content.
+ */
+@Composable
+fun PreferenceGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
+fun PreferenceGroupDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier.padding(horizontal = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    )
 }
 
 @Composable
@@ -139,11 +180,12 @@ fun PreferenceRowSwitch(
 private fun PreferenceRowPreview() {
     LibreSudokuTheme {
         Surface {
-            Column {
+            PreferenceGroup(Modifier.padding(16.dp)) {
                 PreferenceRow(
                     title = "Preference row title",
                     subtitle = "Preference summary"
                 )
+                PreferenceGroupDivider()
                 PreferenceRow(
                     title = "Preference row with icon",
                     subtitle = "Preference with icon",

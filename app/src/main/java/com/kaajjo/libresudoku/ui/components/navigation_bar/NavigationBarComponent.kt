@@ -1,12 +1,19 @@
 package com.kaajjo.libresudoku.ui.components.navigation_bar
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.kaajjo.libresudoku.NavGraphs
 import com.kaajjo.libresudoku.appCurrentDestinationAsState
@@ -27,21 +34,31 @@ fun NavigationBarComponent(
     val currentDestination = navController.appCurrentDestinationAsState().value
         ?: NavGraphs.root.startAppDestination
 
-    if (isVisible) {
-        NavigationBar {
+    AnimatedVisibility(
+        visible = isVisible,
+        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+    ) {
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 0.dp
+        ) {
             directions.forEach { destination ->
+                val selected = currentDestination == destination.direction
+                val label = stringResource(destination.label)
                 NavigationBarItem(
                     icon = {
                         Icon(
-                            imageVector = destination.icon,
-                            contentDescription = null
+                            imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                            contentDescription = label
                         )
                     },
-                    selected = currentDestination == destination.direction,
+                    selected = selected,
                     label = {
                         Text(
-                            text = stringResource(destination.label),
-                            fontWeight = FontWeight.Bold
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                         )
                     },
                     onClick = {

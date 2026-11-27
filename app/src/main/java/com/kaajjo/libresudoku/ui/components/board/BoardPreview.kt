@@ -1,21 +1,19 @@
 package com.kaajjo.libresudoku.ui.components.board
 
 import android.graphics.Paint
-import android.graphics.Rect
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -52,97 +50,84 @@ fun BoardPreview(
     },
     boardColors: SudokuBoardColors = LocalBoardColors.current
 ) {
-    BoxWithConstraints(
+    val foregroundColor = boardColors.altForegroundColor
+    val thickLineColor = boardColors.thickLineColor
+    val thinLineColor = boardColors.thinLineColor
+    val fontSizePx = with(LocalDensity.current) { mainTextSize.toPx() }
+    val textPaint = remember(foregroundColor, fontSizePx, size) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = foregroundColor.toArgb()
+            textSize = fontSizePx
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            fontFeatureSettings = "tnum"
+        }
+    }
+    val boxRows = floor(sqrt(size.toFloat())).toInt().coerceAtLeast(1)
+    val boxColumns = ceil(sqrt(size.toFloat())).toInt().coerceAtLeast(1)
+
+    Canvas(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
             .padding(4.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
     ) {
-        val maxWidth = constraints.maxWidth.toFloat()
+        // Derive geometry from the current canvas so resizing never retains stale cells.
+        val boardWidth = this.size.minDimension
+        val cellSize = boardWidth / size
+        val thickLineWidth = 1.4.dp.toPx()
+        val thinLineWidth = 0.6.dp.toPx()
 
-        val cellSize by remember(size) { mutableFloatStateOf(maxWidth / size.toFloat()) }
-        val foregroundColor = boardColors.altForegroundColor
-        val thickLineColor = boardColors.thickLineColor
-        val thinLineColor = boardColors.thinLineColor
-
-        val vertThick by remember(size) { mutableIntStateOf(floor(sqrt(size.toFloat())).toInt()) }
-        val horThick by remember(size) { mutableIntStateOf(ceil(sqrt(size.toFloat())).toInt()) }
-
-        val fontSizePx = with(LocalDensity.current) { mainTextSize.toPx() }
-
-        val textPaint by remember {
-            mutableStateOf(
-                Paint().apply {
-                    color = foregroundColor.toArgb()
-                    isAntiAlias = true
-                    textSize = fontSizePx
-                }
+        for (index in 1 until size) {
+            val isBoxColumn = index % boxColumns == 0
+            drawLine(
+                color = if (isBoxColumn) thickLineColor else thinLineColor,
+                start = Offset(cellSize * index, 0f),
+                end = Offset(cellSize * index, boardWidth),
+                strokeWidth = if (isBoxColumn) thickLineWidth else thinLineWidth
+            )
+            val isBoxRow = index % boxRows == 0
+            drawLine(
+                color = if (isBoxRow) thickLineColor else thinLineColor,
+                start = Offset(0f, cellSize * index),
+                end = Offset(boardWidth, cellSize * index),
+                strokeWidth = if (isBoxRow) thickLineWidth else thinLineWidth
             )
         }
-        val width by remember { mutableFloatStateOf(textPaint.measureText("1")) }
-        val boardStrokeWidth = with(LocalDensity.current) { 1.1.dp.toPx() }
-        val thinLineWidth = with(LocalDensity.current) { 0.6.dp.toPx() }
-        val thickLineWidth = with(LocalDensity.current) { 1.1.dp.toPx() }
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-        ) {
-            drawRoundRect(
-                color = thickLineColor,
-                topLeft = Offset.Zero,
-                size = Size(maxWidth, maxWidth),
-                cornerRadius = CornerRadius(10f, 10f),
-                style = Stroke(width = boardStrokeWidth)
-            )
 
-            for (i in 1 until size) {
-                val isThickLine = i % horThick == 0
-                drawLine(
-                    color = if (isThickLine) thickLineColor else thinLineColor,
-                    start = Offset(cellSize * i.toFloat(), 0f),
-                    end = Offset(cellSize * i.toFloat(), maxWidth),
-                    strokeWidth = if (isThickLine) thickLineWidth else thinLineWidth
-                )
-            }
-            for (i in 1 until size) {
-                val isThickLine = i % vertThick == 0
-                drawLine(
-                    color = if (isThickLine) thickLineColor else thinLineColor,
-                    start = Offset(0f, cellSize * i.toFloat()),
-                    end = Offset(maxWidth, cellSize * i.toFloat()),
-                    strokeWidth = if (isThickLine) thickLineWidth else thinLineWidth
-                )
-            }
+        // Inset the stroke so the entire outline remains inside the rounded canvas.
+        val borderInset = thickLineWidth / 2f
+        val cornerRadius = 8.dp.toPx() - borderInset
+        drawRoundRect(
+            color = thickLineColor,
+            topLeft = Offset(borderInset, borderInset),
+            size = Size(boardWidth - thickLineWidth, boardWidth - thickLineWidth),
+            cornerRadius = CornerRadius(cornerRadius, cornerRadius),
+            style = Stroke(width = thickLineWidth)
+        )
 
-            val textBounds = Rect()
-            textPaint.getTextBounds("1", 0, 1, textBounds)
-
-            drawIntoCanvas { canvas ->
-                if (board != null) {
-                    for (i in 0 until size) {
-                        for (j in 0 until size) {
-                            if (board[i][j].value != 0) {
-                                canvas.nativeCanvas.drawText(
-                                    board[i][j].value.toString(),
-                                    board[i][j].col * cellSize + (cellSize - width) / 2f,
-                                    (board[i][j].row * cellSize + cellSize) - (cellSize - textBounds.height()) / 2f,
-                                    textPaint
-                                )
-                            }
-                        }
+        val metrics = textPaint.fontMetrics
+        val baselineOffset = -(metrics.ascent + metrics.descent) / 2f
+        drawIntoCanvas { canvas ->
+            for (row in 0 until size) {
+                for (column in 0 until size) {
+                    val cell = board?.getOrNull(row)?.getOrNull(column)
+                    val digit = when {
+                        board != null -> cell?.value?.takeIf { it != 0 }?.toString()
+                        boardString != null && boardString.length == size * size ->
+                            boardString[row * size + column].takeIf { it != '0' }
+                                ?.uppercase()
+                        else -> null
                     }
-                } else if (boardString != null && boardString.length == size * size) {
-                    for (i in 0 until size) {
-                        for (j in 0 until size) {
-                            if (boardString[size * j + i] != '0') {
-                                canvas.nativeCanvas.drawText(
-                                    boardString[size * j + i].uppercase(),
-                                    i * cellSize + (cellSize - width) / 2f,
-                                    j * cellSize + cellSize - (cellSize - textBounds.height()) / 2f,
-                                    textPaint
-                                )
-                            }
-                        }
+                    if (digit != null) {
+                        canvas.nativeCanvas.drawText(
+                            digit,
+                            ((cell?.col ?: column) + 0.5f) * cellSize,
+                            ((cell?.row ?: row) + 0.5f) * cellSize + baselineOffset,
+                            textPaint
+                        )
                     }
                 }
             }
@@ -156,7 +141,7 @@ private fun BoardPreviewPreview() {
     LibreSudokuTheme {
         Surface {
             BoardPreview(
-                boardString = "0000100000040000000000000700000000000900000000680000000000000005000000000000000",
+                boardString = "530070000600195000098000060800060003400803001700020006060000280000419005000080079",
                 boardColors = SudokuBoardColorsImpl(
                     foregroundColor = BoardColors.foregroundColor,
                     notesColor = BoardColors.notesColor,

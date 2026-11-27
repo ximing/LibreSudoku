@@ -10,7 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import com.google.accompanist.systemuicontroller.rememberSystemUiController
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import com.kaajjo.libresudoku.ui.util.findActivity
 import com.materialkolor.DynamicMaterialTheme
 import com.materialkolor.PaletteStyle
 import com.materialkolor.rememberDynamicMaterialThemeState
@@ -25,36 +27,44 @@ fun LibreSudokuTheme(
     paletteStyle: PaletteStyle = PaletteStyle.TonalSpot,
     content: @Composable () -> Unit,
 ) {
-    var materialThemeState = rememberDynamicMaterialThemeState(
-        seedColor = colorSeed,
-        isDark = darkTheme,
-        style = paletteStyle,
-        isAmoled = amoled
-    )
-
-    var colorScheme = materialThemeState.colorScheme
-    if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val context = LocalContext.current
-
-        colorScheme = when {
-            darkTheme && amoled -> dynamicDarkColorScheme(context).copy(
-                background = Color.Black,
-                surface = Color.Black
-            )
-
-            darkTheme && !amoled -> dynamicDarkColorScheme(context)
-            else -> dynamicLightColorScheme(context)
-        }
+    val context = LocalContext.current
+    val view = LocalView.current
+    val systemColorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        null
     }
-    val systemUiController = rememberSystemUiController()
-
-    materialThemeState = rememberDynamicMaterialThemeState(
+    val materialThemeState = rememberDynamicMaterialThemeState(
         seedColor = colorSeed,
         isDark = darkTheme,
         style = paletteStyle,
         isAmoled = amoled,
-        modifyColorScheme = { colorScheme }
+        modifyColorScheme = { generatedScheme ->
+            // Apply the same black base to Monet, preserving each palette's elevated tones.
+            val scheme = systemColorScheme ?: generatedScheme
+            if (darkTheme && amoled) {
+                scheme.copy(
+                    background = Color.Black,
+                    surface = Color.Black,
+                    surfaceDim = Color.Black,
+                    surfaceContainerLowest = Color.Black
+                )
+            } else {
+                scheme
+            }
+        }
     )
+
+    if (!view.isInEditMode) {
+        SideEffect {
+            context.findActivity()?.window?.let { window ->
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
+        }
+    }
 
     DynamicMaterialTheme(
         state = materialThemeState,
@@ -64,15 +74,7 @@ fun LibreSudokuTheme(
             easing = FastOutSlowInEasing
         ),
         typography = Typography,
-        content = {
-            SideEffect {
-                systemUiController.setSystemBarsColor(
-                    color = Color.Transparent,
-                    darkIcons = !darkTheme
-                )
-            }
-
-            content()
-        }
+        shapes = Shapes,
+        content = content
     )
 }
