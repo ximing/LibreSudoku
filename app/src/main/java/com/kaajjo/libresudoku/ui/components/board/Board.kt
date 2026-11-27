@@ -2,7 +2,6 @@ package com.kaajjo.libresudoku.ui.components.board
 
 import android.graphics.Paint
 import android.graphics.Typeface
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -115,8 +114,7 @@ fun Board(
     Surface(
         modifier = modifier.fillMaxWidth().aspectRatio(1f),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, boardColors.thickLineColor.copy(alpha = 0.35f))
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
             val maxWidth = constraints.maxWidth.toFloat()

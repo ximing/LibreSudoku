@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -128,8 +128,8 @@ fun HomeScreen(viewModel: HomeViewModel = hiltViewModel(), navigator: Destinatio
                 .padding(paddingValues)
                 .consumeWindowInsets(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             HomeHeader()
 
@@ -200,11 +200,11 @@ fun HomeScreen(viewModel: HomeViewModel = hiltViewModel(), navigator: Destinatio
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(stringResource(R.string.new_game), style = MaterialTheme.typography.titleLarge)
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = stringResource(
                                 R.string.saved_game_difficulty,
@@ -213,23 +213,21 @@ fun HomeScreen(viewModel: HomeViewModel = hiltViewModel(), navigator: Destinatio
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        FlowRow(
+                        Row(
                             modifier = Modifier.fillMaxWidth().selectableGroup(),
-                            maxItemsInEachRow = 2,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             viewModel.availableDifficulties.forEach { difficulty ->
                                 SelectionPill(
                                     text = stringResource(difficulty.resName),
                                     selected = difficulty == viewModel.selectedDifficulty,
                                     onClick = { viewModel.selectDifficulty(difficulty) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).height(42.dp)
                                 )
                             }
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = stringResource(
                                 R.string.saved_game_type,
@@ -240,16 +238,23 @@ fun HomeScreen(viewModel: HomeViewModel = hiltViewModel(), navigator: Destinatio
                         )
                         FlowRow(
                             modifier = Modifier.fillMaxWidth().selectableGroup(),
-                            maxItemsInEachRow = 2,
+                            maxItemsInEachRow = 3,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            viewModel.availableTypes.forEach { type ->
+                            listOf(
+                                GameType.Default9x9,
+                                GameType.Default6x6,
+                                GameType.Default12x12,
+                                GameType.Killer9x9,
+                                GameType.Killer6x6,
+                                GameType.Killer12x12
+                            ).filter { it in viewModel.availableTypes }.forEach { type ->
                                 SelectionPill(
                                     text = stringResource(type.resName),
                                     selected = type == viewModel.selectedType,
                                     onClick = { viewModel.selectType(type) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).height(40.dp)
                                 )
                             }
                         }
@@ -387,11 +392,17 @@ private fun SelectionPill(text: String, selected: Boolean, onClick: () -> Unit, 
         border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)) else null
     ) {
         Row(
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

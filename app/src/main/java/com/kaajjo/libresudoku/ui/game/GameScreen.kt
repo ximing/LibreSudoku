@@ -316,7 +316,7 @@ private fun GameScreenContent(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 TopBoardSection(
                     text = stringResource(uiState.gameDifficulty.resName),
