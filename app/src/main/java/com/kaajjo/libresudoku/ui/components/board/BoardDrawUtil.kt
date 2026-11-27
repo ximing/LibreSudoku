@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import com.kaajjo.libresudoku.core.Cell
@@ -186,6 +187,34 @@ fun DrawScope.drawCrossSelection(
                     ),
                     size = Size(cellSize * sectionWidth, cellSize * sectionHeight)
                 )
+            }
+        }
+    }
+}
+
+/** Checkerboard the actual sub-box dimensions, including rectangular 6×6 and 12×12 boxes. */
+fun DrawScope.drawAlternatingBoxes(
+    gameSize: Int,
+    sectionWidth: Int,
+    sectionHeight: Int,
+    cellSize: Float,
+    color: Color,
+    cornerRadius: CornerRadius
+) {
+    val edge = gameSize * cellSize
+    val outline = Path().apply {
+        addRoundRect(RoundRect(Rect(Offset.Zero, Size(edge, edge)), cornerRadius))
+    }
+    clipPath(outline) {
+        for (boxRow in 0 until gameSize / sectionHeight) {
+            for (boxCol in 0 until gameSize / sectionWidth) {
+                if ((boxRow + boxCol) % 2 == 1) {
+                    drawRect(
+                        color = color,
+                        topLeft = Offset(boxCol * sectionWidth * cellSize, boxRow * sectionHeight * cellSize),
+                        size = Size(sectionWidth * cellSize, sectionHeight * cellSize)
+                    )
+                }
             }
         }
     }

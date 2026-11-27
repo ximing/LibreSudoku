@@ -113,10 +113,11 @@ fun Board(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth().aspectRatio(1f),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shadowElevation = 6.dp
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(6.dp)) {
             val maxWidth = constraints.maxWidth.toFloat()
             val cellSize = maxWidth / size.toFloat()
             val cellSizeDivWidth = cellSize / ceil(sqrt(size.toFloat()))
@@ -143,8 +144,8 @@ fun Board(
                 if (autoFontSize) cellSizeDivWidth * 0.8f else noteTextSize.toPx()
             }
             val killerSumSizePx = noteSizePx * 1.1f
-            val thinLineWidth = with(density) { 0.85.dp.toPx() }
-            val thickLineWidth = with(density) { 2.dp.toPx() }
+            val thinLineWidth = with(density) { 0.8.dp.toPx() }
+            val thickLineWidth = with(density) { 2.2.dp.toPx() }
             val cornerRadiusPx = with(density) { 12.dp.toPx() }
             val focusInset = with(density) { 2.dp.toPx() }
             val killerSumBounds = remember { android.graphics.Rect() }
@@ -251,6 +252,17 @@ fun Board(
             ) {
                 val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
 
+                // The ceramic checkerboard stays separate from the user's cross-box aid.
+                if (!crossHighlight) {
+                    drawAlternatingBoxes(
+                        gameSize = size,
+                        sectionWidth = getSectionWidthForSize(size),
+                        sectionHeight = getSectionHeightForSize(size),
+                        cellSize = cellSize,
+                        color = highlightColor.copy(alpha = 0.04f),
+                        cornerRadius = cornerRadius
+                    )
+                }
                 // Background layers run from broad context to the focused cell.
                 if (crossHighlight && size != 6) {
                     drawCrossSelection(
@@ -329,7 +341,7 @@ fun Board(
                         col = selectedCell.col,
                         gameSize = size,
                         rect = Rect(Offset(selectedCell.col * cellSize, selectedCell.row * cellSize), Size(cellSize, cellSize)),
-                        color = highlightColor.copy(alpha = 0.30f),
+                        color = highlightColor.copy(alpha = 0.28f),
                         cornerRadius = cornerRadius
                     )
                 }
@@ -366,11 +378,11 @@ fun Board(
 
                 if (selectedCell.row in 0 until size && selectedCell.col in 0 until size) {
                     drawRoundRect(
-                        color = highlightColor.copy(alpha = 0.85f),
+                        color = highlightColor,
                         topLeft = Offset(selectedCell.col * cellSize + focusInset, selectedCell.row * cellSize + focusInset),
                         size = Size(cellSize - focusInset * 2, cellSize - focusInset * 2),
                         cornerRadius = CornerRadius(cornerRadiusPx / 2, cornerRadiusPx / 2),
-                        style = Stroke(width = thickLineWidth)
+                        style = Stroke(width = focusInset)
                     )
                 }
 

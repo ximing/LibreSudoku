@@ -3,6 +3,7 @@ package com.kaajjo.libresudoku.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,7 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SettingsSuggest
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,10 +33,10 @@ fun AdvancedHintContainer(
     onBackClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
-    Surface(
+    TactileSurfaceCard(
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -83,9 +83,14 @@ fun AdvancedHintContainer(
                 TextButton(onClick = onBackClick) {
                     Text(stringResource(R.string.nav_back))
                 }
-                FilledTonalButton(
+                TactileGameButton(
                     onClick = onApplyClick ?: { },
-                    enabled = onApplyClick != null
+                    enabled = onApplyClick != null,
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = MaterialTheme.colorScheme.onSecondary,
+                    lipHeight = 3.dp,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
                 ) {
                     Text(stringResource(R.string.action_apply))
                 }

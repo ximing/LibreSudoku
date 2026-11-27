@@ -1,13 +1,17 @@
 package com.kaajjo.libresudoku.ui.game.components
 
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -28,15 +33,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.invisibleToUser
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kaajjo.libresudoku.core.qqwing.GameType
+import com.kaajjo.libresudoku.ui.components.darken
 import com.kaajjo.libresudoku.ui.theme.LibreSudokuTheme
 import com.kaajjo.libresudoku.ui.theme.tabularNumbers
 import com.kaajjo.libresudoku.ui.util.LightDarkPreview
@@ -50,9 +60,25 @@ fun KeyboardItem(
     onClick: (Int) -> Unit,
     onLongClick: (Int) -> Unit = { },
     selected: Boolean = false,
-    hide: Boolean = false
+    hide: Boolean = false,
+    notesMode: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressOffset by animateDpAsState(
+        targetValue = if (pressed && !hide) 2.dp else 0.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "Ceramic number key press"
+    )
+    val lipAlpha by animateFloatAsState(if (hide) 0f else 1f, label = "Number key lip")
+    val rimColor by animateColorAsState(
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+            notesMode -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
+            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+        },
+        label = "Pencil key rim"
+    )
     val containerColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -64,25 +90,29 @@ fun KeyboardItem(
         label = "Number key content"
     )
     val keyScale by animateFloatAsState(
-        targetValue = if (hide) 0.85f else if (selected) 1.04f else 1f,
+        targetValue = if (selected && !hide) 1.03f else 1f,
         label = "Number key scale"
     )
     val keyAlpha by animateFloatAsState(
-        targetValue = if (hide) 0f else 1f,
+        targetValue = if (hide) 0.14f else 1f,
         label = "Number key visibility"
     )
     val localView = LocalView.current
     Box(
         modifier = modifier
-            .heightIn(min = 56.dp)
+            .heightIn(min = 59.dp)
             .graphicsLayer {
                 scaleX = keyScale
                 scaleY = keyScale
                 alpha = keyAlpha
             }
+            .shadow(if (hide) 0.dp else 2.dp, RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
-            .background(containerColor)
-            .semantics { if (hide) invisibleToUser() }
+            .background(containerColor.darken(0.22f).copy(alpha = lipAlpha))
+            .semantics {
+                this.selected = selected
+                if (hide) invisibleToUser()
+            }
             .combinedClickable(
                 enabled = !hide,
                 interactionSource = interactionSource,
@@ -93,30 +123,39 @@ fun KeyboardItem(
                 },
                 indication = ripple(bounded = true, color = MaterialTheme.colorScheme.primary)
             ),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.TopCenter,
+        propagateMinConstraints = true
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Surface(
+            modifier = Modifier.padding(bottom = 3.dp).offset(y = pressOffset),
+            shape = RoundedCornerShape(14.dp),
+            color = containerColor,
+            border = BorderStroke(1.dp, rimColor)
         ) {
-            Text(
-                text = number.toString(16).uppercase(),
-                style = MaterialTheme.typography.headlineSmall.tabularNumbers(),
-                color = contentColor,
-                fontWeight = FontWeight.Bold,
-                fontSize = if (remainingUses != null) 25.sp else 30.sp,
-                maxLines = 1
-            )
-            if (remainingUses != null) {
+            Column(
+                modifier = Modifier.background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent)))
+                    .padding(vertical = 4.dp, horizontal = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
                 Text(
-                    text = remainingUses.toString(),
-                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                    color = if (selected) contentColor.copy(alpha = 0.8f)
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    text = number.toString(16).uppercase(),
+                    style = MaterialTheme.typography.headlineSmall.tabularNumbers(),
+                    color = contentColor,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (remainingUses != null) 25.sp else 30.sp,
                     maxLines = 1
                 )
+                if (remainingUses != null) {
+                    Text(
+                        text = remainingUses.toString(),
+                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                        color = if (selected) contentColor.copy(alpha = 0.8f)
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -130,7 +169,8 @@ fun DefaultGameKeyboard(
     onClick: (Int) -> Unit,
     onLongClick: (Int) -> Unit,
     size: Int,
-    selected: Int = 0
+    selected: Int = 0,
+    notesMode: Boolean = false
 ) {
     val rows = remember(size) {
         (1..size).toList().chunked(if (size == GameType.Default12x12.size) 6 else size)
@@ -140,23 +180,19 @@ fun DefaultGameKeyboard(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         rows.forEach { numbers ->
-            AnimatedVisibility(
-                visible = size != GameType.Default12x12.size || remainingUses == null ||
-                    numbers.any { (remainingUses.getOrNull(it - 1) ?: 1) > 0 }
-            ) {
-                KeyboardRow(spacing = if (size == 9) 4.dp else 6.dp) {
-                    numbers.forEach { number ->
-                        val remaining = remainingUses?.getOrNull(number - 1)
-                        KeyboardItem(
-                            modifier = itemModifier.weight(1f),
-                            number = number,
-                            onClick = onClick,
-                            onLongClick = onLongClick,
-                            remainingUses = remaining,
-                            selected = number == selected,
-                            hide = remaining != null && remaining <= 0
-                        )
-                    }
+            KeyboardRow(spacing = if (size == 9) 4.dp else 6.dp) {
+                numbers.forEach { number ->
+                    val remaining = remainingUses?.getOrNull(number - 1)
+                    KeyboardItem(
+                        modifier = itemModifier.weight(1f),
+                        number = number,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                        remainingUses = remaining,
+                        selected = number == selected,
+                        hide = remaining != null && remaining <= 0,
+                        notesMode = notesMode
+                    )
                 }
             }
         }
@@ -198,12 +234,13 @@ private fun KeyboardItemPreview() {
                 KeyboardItem(
                     number = 1,
                     remainingUses = 5,
+                    notesMode = true,
                     onClick = { }
                 )
                 KeyboardItem(
                     number = 1,
-                    remainingUses = 5,
-                    selected = true,
+                    remainingUses = 0,
+                    hide = true,
                     onClick = { }
                 )
             }

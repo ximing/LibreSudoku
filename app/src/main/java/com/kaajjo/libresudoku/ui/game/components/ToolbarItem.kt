@@ -1,14 +1,22 @@
 package com.kaajjo.libresudoku.ui.game.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -19,13 +27,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kaajjo.libresudoku.R
+import com.kaajjo.libresudoku.ui.components.darken
 import com.kaajjo.libresudoku.ui.theme.LibreSudokuTheme
 import com.kaajjo.libresudoku.ui.util.LightDarkPreview
 
@@ -46,8 +64,16 @@ fun ToolbarItem(
     onClick: () -> Unit = { },
     onLongClick: () -> Unit = { },
     contentDescription: String? = null,
-    label: String? = null
+    label: String? = null,
+    hasSubmenu: Boolean = false
 ) {
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val capOffset by animateDpAsState(
+        targetValue = if (pressed) 1.5.dp else 0.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "Action deck press"
+    )
     val containerColor by animateColorAsState(
         targetValue = if (toggled) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -58,35 +84,72 @@ fun ToolbarItem(
         else MaterialTheme.colorScheme.onSurface,
         label = "Toolbar content"
     )
+    val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(containerColor)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        contentAlignment = Alignment.Center
+            .heightIn(min = 60.dp)
+            .shadow(if (toggled) 4.dp else 2.dp, shape, ambientColor = containerColor, spotColor = containerColor)
+            .clip(shape)
+            .background(containerColor.darken(0.22f))
+            .semantics { selected = toggled }
+            .combinedClickable(
+                interactionSource = interactions,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
+        propagateMinConstraints = true
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Surface(
+            modifier = Modifier.padding(bottom = 2.5.dp).offset(y = capOffset),
+            shape = shape,
+            color = containerColor,
+            contentColor = contentColor,
+            border = BorderStroke(
+                if (toggled) 1.5.dp else 1.dp,
+                if (toggled) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+            )
         ) {
-            Icon(
-                painter = painter,
-                contentDescription = contentDescription ?: label,
-                tint = contentColor
-            )
-            if (label != null) {
-                Text(label, style = MaterialTheme.typography.labelSmall, color = contentColor)
+            Box {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent)))
+                        .padding(top = 8.dp, bottom = 10.dp, start = 2.dp, end = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        painter = painter,
+                        contentDescription = contentDescription ?: label,
+                        modifier = Modifier.size(22.dp),
+                        tint = contentColor
+                    )
+                    if (label != null) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 11.sp,
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (hasSubmenu) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(7.dp).size(3.dp)
+                            .background(contentColor.copy(alpha = 0.45f), CircleShape)
+                    )
+                }
+                if (toggled) {
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(4.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    )
+                }
             }
-        }
-        if (toggled) {
-            Box(
-                Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = 4.dp)
-                    .size(4.dp)
-                    .background(contentColor.copy(alpha = 0.8f), CircleShape)
-            )
         }
     }
 }
@@ -99,11 +162,15 @@ private fun KeyboardItemPreview() {
             Row {
                 ToolbarItem(
                     modifier = Modifier.weight(1f),
-                    painter = painterResource(R.drawable.ic_round_edit_24)
+                    painter = painterResource(R.drawable.ic_round_edit_24),
+                    label = stringResource(R.string.toolbar_notes),
+                    hasSubmenu = true
                 )
                 ToolbarItem(
                     modifier = Modifier.weight(1f),
                     painter = painterResource(R.drawable.ic_round_edit_24),
+                    label = stringResource(R.string.toolbar_notes),
+                    hasSubmenu = true,
                     toggled = true
                 )
             }
