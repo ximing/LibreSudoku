@@ -65,6 +65,11 @@
     <string name="intro_what_is_sudoku">一个经典的数独看起来如下</string>
     <string name="onboard_recommendation_prefs">我们建议您看一下设置选项卡，您可以根据自己的需要定制应用程序</string>
     <string name="action_start">开始</string>
+    <string name="toolbar_undo">撤销</string>
+    <string name="toolbar_hint">提示</string>
+    <string name="toolbar_notes">笔记</string>
+    <string name="toolbar_erase">擦除</string>
+    <string name="toolbar_smart_hint">智推</string>
     <string name="toolbar_undo_description">撤销</string>
     <string name="toolbar_notes_description">启用候选数输入（铅笔图标）</string>
     <string name="toolbar_hint_description">填入该格答案。可在设置中禁用</string>

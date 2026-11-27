@@ -95,6 +95,11 @@
     <string name="intro_rules">The goal is to fill all cells with numbers from 1 to 9, ensuring that values do not repeat in any column, row, or 3x3 box.</string>
     <string name="onboard_recommendation_prefs">We recommend checking the settings to customize the app to your liking.</string>
     <string name="action_start">Start</string>
+    <string name="toolbar_undo">Undo</string>
+    <string name="toolbar_hint">Hint</string>
+    <string name="toolbar_notes">Notes</string>
+    <string name="toolbar_erase">Erase</string>
+    <string name="toolbar_smart_hint">Smart</string>
     <string name="toolbar_undo_description">Undo. Just undo</string>
     <string name="toolbar_notes_description">Activates the note mode (pencil marks)</string>
     <string name="toolbar_hint_description">Inserts the correct value in the selected cell. Can be disabled in settings</string>

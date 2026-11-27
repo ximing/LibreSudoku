@@ -14,9 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navOptions
 import com.kaajjo.libresudoku.core.PreferencesConstants
@@ -34,11 +30,9 @@ import com.kaajjo.libresudoku.data.datastore.AppSettingsManager
 import com.kaajjo.libresudoku.data.datastore.ThemeSettingsManager
 import com.kaajjo.libresudoku.destinations.HomeScreenDestination
 import com.kaajjo.libresudoku.destinations.ImportFromFileScreenDestination
-import com.kaajjo.libresudoku.destinations.MoreScreenDestination
-import com.kaajjo.libresudoku.destinations.StatisticsScreenDestination
 import com.kaajjo.libresudoku.destinations.WelcomeScreenDestination
 import com.kaajjo.libresudoku.ui.app_crash.CrashActivity
-import com.kaajjo.libresudoku.ui.components.navigation_bar.NavigationBarComponent
+import com.kaajjo.libresudoku.ui.components.GameBackdrop
 import com.kaajjo.libresudoku.ui.theme.BoardColors
 import com.kaajjo.libresudoku.ui.theme.LibreSudokuTheme
 import com.kaajjo.libresudoku.ui.theme.SudokuBoardColorsImpl
@@ -88,16 +82,6 @@ class MainActivity : AppCompatActivity() {
                 paletteStyle = paletteStyle
             ) {
                 val navController = rememberNavController()
-                val navBackStackEntry by navController.currentBackStackEntryAsState()
-
-                var bottomBarState by rememberSaveable { mutableStateOf(false) }
-
-                LaunchedEffect(navBackStackEntry) {
-                    bottomBarState = when (navBackStackEntry?.destination?.route) {
-                        StatisticsScreenDestination.route, HomeScreenDestination.route, MoreScreenDestination.route -> true
-                        else -> false
-                    }
-                }
                 LaunchedEffect(firstLaunch) {
                     if (firstLaunch) {
                         navController.navigate(
@@ -138,21 +122,18 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                 CompositionLocalProvider(LocalBoardColors provides boardColors) {
-                    Scaffold(
-                        bottomBar = {
-                            NavigationBarComponent(
+                    GameBackdrop(showGridWatermark = false) {
+                        Scaffold(
+                            containerColor = Color.Transparent,
+                            contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp)
+                        ) { paddingValues ->
+                            DestinationsNavHost(
+                                navGraph = NavGraphs.root,
                                 navController = navController,
-                                isVisible = bottomBarState
+                                startRoute = NavGraphs.root.startRoute,
+                                modifier = Modifier.padding(paddingValues)
                             )
-                        },
-                        contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp)
-                    ) { paddingValues ->
-                        DestinationsNavHost(
-                            navGraph = NavGraphs.root,
-                            navController = navController,
-                            startRoute = NavGraphs.root.startRoute,
-                            modifier = Modifier.padding(paddingValues)
-                        )
+                        }
                     }
                 }
             }
