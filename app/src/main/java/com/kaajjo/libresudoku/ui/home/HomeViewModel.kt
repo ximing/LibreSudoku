@@ -56,6 +56,9 @@ class HomeViewModel
         GameType.Killer6x6
     )
 
+    val availableDifficulties: List<GameDifficulty> = difficulties
+    val availableTypes: List<GameType> = types
+
     val lastSelectedGameDifficultyType = appSettingsManager.lastSelectedGameDifficultyType
     val saveSelectedGameDifficultyType = appSettingsManager.saveSelectedGameDifficultyType
 
@@ -102,6 +105,18 @@ class HomeViewModel
             }
             insertedBoardUid = checkNotNull(storedUid)
             selectedDifficulty = result.difficulty
+        }
+    }
+
+    fun selectDifficulty(difficulty: GameDifficulty) {
+        if (difficulty in difficulties) {
+            selectedDifficulty = difficulty
+        }
+    }
+
+    fun selectType(type: GameType) {
+        if (type in types) {
+            selectedType = type
         }
     }
 
