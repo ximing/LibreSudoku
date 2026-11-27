@@ -2,6 +2,7 @@ package com.kaajjo.libresudoku.ui.gameshistory
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,9 +10,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -30,7 +34,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -69,8 +72,12 @@ import com.kaajjo.libresudoku.destinations.SavedGameScreenDestination
 import com.kaajjo.libresudoku.ui.components.AnimatedIconFilterChip
 import com.kaajjo.libresudoku.ui.components.AnimatedNavigation
 import com.kaajjo.libresudoku.ui.components.EmptyScreen
+import com.kaajjo.libresudoku.ui.components.GameBackdrop
+import com.kaajjo.libresudoku.ui.components.GameProgressBar
 import com.kaajjo.libresudoku.ui.components.ScrollbarLazyColumn
+import com.kaajjo.libresudoku.ui.components.TactileSurfaceCard
 import com.kaajjo.libresudoku.ui.components.board.BoardPreview
+import com.kaajjo.libresudoku.ui.components.calculateBoardCompletion
 import com.kaajjo.libresudoku.ui.theme.tabularNumbers
 import com.kaajjo.libresudoku.ui.util.disableSplitMotionEvents
 import com.materialkolor.ktx.harmonize
@@ -93,88 +100,98 @@ fun GamesHistoryScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     var filterBottomSheet by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(
-        modifier = Modifier
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.history_title)) },
-                navigationIcon = {
-                    IconButton(onClick = { navigator.popBackStack() }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_round_arrow_back_24),
-                            contentDescription = null
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = {
-                        coroutineScope.launch {
-                            filterBottomSheet = true
+    GameBackdrop(showGridWatermark = false) {
+        Scaffold(
+            modifier = Modifier
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.statusBars,
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.history_title)) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                    navigationIcon = {
+                        IconButton(onClick = { navigator.popBackStack() }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_round_arrow_back_24),
+                                contentDescription = stringResource(R.string.nav_back)
+                            )
                         }
-                    }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_round_filter_list_24),
-                            contentDescription = null
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior
-            )
-        },
-    ) { innerPadding ->
-        val games by viewModel.games.collectAsState(initial = emptyMap())
-        val dateFormat by viewModel.dateFormat.collectAsStateWithLifecycle("")
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            coroutineScope.launch {
+                                filterBottomSheet = true
+                            }
+                        }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_round_filter_list_24),
+                                contentDescription = stringResource(R.string.filter_label)
+                            )
+                        }
+                    },
+                    scrollBehavior = scrollBehavior
+                )
+            },
+        ) { innerPadding ->
+            val games by viewModel.games.collectAsState(initial = emptyMap())
+            val dateFormat by viewModel.dateFormat.collectAsStateWithLifecycle("")
 
-        if (games.isNotEmpty()) {
-            Column(
-                modifier = Modifier.padding(innerPadding)
-            ) {
-                val lazyListState = rememberLazyListState()
-                var filteredAndSortedBoards by remember {
-                    mutableStateOf(
-                        emptyList<Pair<SavedGame, SudokuBoard>>()
-                    )
-                }
-                LaunchedEffect(
-                    games,
-                    viewModel.sortType,
-                    viewModel.sortEntry,
-                    viewModel.filterDifficulties,
-                    viewModel.filterGameTypes,
-                    viewModel.filterByGameState
-                ) {
-                    filteredAndSortedBoards = viewModel.applySortAndFilter(games.toList())
-                    lazyListState.animateScrollToItem(0)
-                }
-
-                ScrollbarLazyColumn(
+            if (games.isNotEmpty()) {
+                Column(
                     modifier = Modifier
-                        .disableSplitMotionEvents(),
-                    state = lazyListState,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(innerPadding)
+                        .navigationBarsPadding()
                 ) {
-                    itemsIndexed(
-                        filteredAndSortedBoards,
-                        key = { _, game -> game.first.uid }
-                    ) { _, game ->
-                        SudokuHistoryItem(
-                            board = game.first.currentBoard,
-                            savedGame = game.first,
-                            difficulty = stringResource(game.second.difficulty.resName),
-                            type = stringResource(game.second.type.resName),
-                            onClick = {
-                                navigator.navigate(SavedGameScreenDestination(gameUid = game.first.uid))
-                            },
-                            dateTimeFormatter = AppSettingsManager.dateFormat(dateFormat),
-                            date = game.first.startedAt
+                    val lazyListState = rememberLazyListState()
+                    var filteredAndSortedBoards by remember {
+                        mutableStateOf(
+                            emptyList<Pair<SavedGame, SudokuBoard>>()
                         )
                     }
+                    LaunchedEffect(
+                        games,
+                        viewModel.sortType,
+                        viewModel.sortEntry,
+                        viewModel.filterDifficulties,
+                        viewModel.filterGameTypes,
+                        viewModel.filterByGameState
+                    ) {
+                        filteredAndSortedBoards = viewModel.applySortAndFilter(games.toList())
+                        lazyListState.animateScrollToItem(0)
+                    }
+
+                    ScrollbarLazyColumn(
+                        modifier = Modifier
+                            .disableSplitMotionEvents(),
+                        state = lazyListState,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        itemsIndexed(
+                            filteredAndSortedBoards,
+                            key = { _, game -> game.first.uid }
+                        ) { _, game ->
+                            SudokuHistoryItem(
+                                board = game.first.currentBoard,
+                                savedGame = game.first,
+                                difficulty = stringResource(game.second.difficulty.resName),
+                                type = stringResource(game.second.type.resName),
+                                onClick = {
+                                    navigator.navigate(SavedGameScreenDestination(gameUid = game.first.uid))
+                                },
+                                dateTimeFormatter = AppSettingsManager.dateFormat(dateFormat),
+                                date = game.first.startedAt
+                            )
+                        }
+                    }
                 }
+            } else {
+                EmptyScreen(
+                    text = stringResource(R.string.history_no_games),
+                    modifier = Modifier.padding(innerPadding).navigationBarsPadding()
+                )
             }
-        } else {
-            EmptyScreen(stringResource(R.string.history_no_games))
         }
     }
 
@@ -313,92 +330,98 @@ fun SudokuHistoryItem(
     dateTimeFormatter: DateTimeFormatter,
     date: ZonedDateTime?
 ) {
-    Surface(
+    TactileSurfaceCard(
         modifier = modifier.fillMaxWidth(),
-        onClick = onClick,
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(onClick = onClick)
                 .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(108.dp)
-                    .clip(RoundedCornerShape(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                BoardPreview(
-                    size = sqrt(board.length.toFloat()).toInt(),
-                    boardString = board
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "$difficulty $type",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Box(
+                    modifier = Modifier
+                        .size(108.dp)
+                        .clip(RoundedCornerShape(12.dp))
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Schedule,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    BoardPreview(
+                        size = sqrt(board.length.toFloat()).toInt(),
+                        boardString = board
                     )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
-                        text = stringResource(
-                            R.string.history_item_time,
-                            savedGame.timer
-                                .toKotlinDuration()
-                                .toFormattedString()
-                        ),
-                        style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
-                        fontWeight = FontWeight.SemiBold
+                        text = "$difficulty $type",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
                     )
-                }
-                if (date != null) {
-                    val startedAtDate = remember(date, dateTimeFormatter) {
-                        date.format(dateTimeFormatter)
-                    }
-                    val startedAtTime = remember(date) {
-                        date.format(DateTimeFormatter.ofPattern("HH:mm"))
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = startedAtDate,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = startedAtTime,
-                            style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = stringResource(
+                                R.string.history_item_time,
+                                savedGame.timer
+                                    .toKotlinDuration()
+                                    .toFormattedString()
+                            ),
+                            style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
-                }
+                    if (date != null) {
+                        val startedAtDate = remember(date, dateTimeFormatter) {
+                            date.format(dateTimeFormatter)
+                        }
+                        val startedAtTime = remember(date) {
+                            date.format(DateTimeFormatter.ofPattern("HH:mm"))
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = startedAtDate,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = startedAtTime,
+                                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
 
-                Text(
-                    text = stringResource(R.string.history_item_id, savedGame.uid),
-                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (savedGame.canContinue) {
-                    ColorfulBadge(
-                        text = stringResource(R.string.can_continue_label),
-                        shape = CircleShape
+                    Text(
+                        text = stringResource(R.string.history_item_id, savedGame.uid),
+                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (savedGame.canContinue) {
+                        ColorfulBadge(
+                            text = stringResource(R.string.can_continue_label),
+                            shape = CircleShape
+                        )
+                    }
                 }
             }
+            GameProgressBar(progress = calculateBoardCompletion(board), height = 4.dp)
         }
     }
 }

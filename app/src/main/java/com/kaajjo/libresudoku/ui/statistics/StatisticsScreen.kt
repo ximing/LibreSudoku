@@ -16,15 +16,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -48,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
@@ -64,7 +67,9 @@ import com.kaajjo.libresudoku.destinations.GamesHistoryScreenDestination
 import com.kaajjo.libresudoku.destinations.SavedGameScreenDestination
 import com.kaajjo.libresudoku.ui.components.AnimatedNavigation
 import com.kaajjo.libresudoku.ui.components.EmptyScreen
+import com.kaajjo.libresudoku.ui.components.GameBackdrop
 import com.kaajjo.libresudoku.ui.components.HelpCard
+import com.kaajjo.libresudoku.ui.components.TactileSurfaceCard
 import com.kaajjo.libresudoku.ui.theme.tabularNumbers
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -82,192 +87,205 @@ fun StatisticsScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
     val dateFormat by viewModel.dateFormat.collectAsStateWithLifecycle(initialValue = "")
-    Scaffold(
-        modifier = Modifier
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.statistics)) },
-                scrollBehavior = scrollBehavior,
-                actions = {
-                    IconButton(onClick = { navigator.navigate(GamesHistoryScreenDestination()) }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_round_history_24),
-                            contentDescription = null
-                        )
-                    }
-                }
-            )
-        },
-        contentWindowInsets = WindowInsets.statusBars
-    ) { scaffoldPadding ->
-        val recordListState = viewModel.recordList.collectAsState(initial = emptyList())
-        val savedGameList = viewModel.savedGamesList.collectAsState(initial = emptyList())
-
-        Column(
+    GameBackdrop(showGridWatermark = false) {
+        Scaffold(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(scaffoldPadding)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            ChipRowDifficulty(
-                items = listOf(
-                    GameDifficulty.Unspecified,
-                    GameDifficulty.Easy,
-                    GameDifficulty.Moderate,
-                    GameDifficulty.Hard,
-                    GameDifficulty.Challenge,
-                    GameDifficulty.Custom
-                ),
-                selected = viewModel.selectedDifficulty,
-                onSelected = { viewModel.setDifficulty(it) }
-            )
-            ChipRowType(
-                types = listOf(
-                    Pair(GameType.Default9x9, stringResource(R.string.type_default_9x9)),
-                    Pair(GameType.Default6x6, stringResource(R.string.type_default_6x6)),
-                    Pair(GameType.Default12x12, stringResource(R.string.type_default_12x12)),
-                    Pair(GameType.Killer9x9, stringResource(R.string.type_killer_9x9)),
-                    Pair(GameType.Killer6x6, stringResource(R.string.type_killer_6x6)),
-                    Pair(GameType.Killer12x12, stringResource(R.string.type_killer_12x12))
-                ),
-                selected = viewModel.selectedType,
-                onSelected = { viewModel.setType(it) }
-            )
-
-            if (recordListState.value.isNotEmpty()) {
-                val averageTime = remember(recordListState.value) {
-                    DateUtils.formatElapsedTime(
-                        recordListState.value.sumOf { it.time.seconds } / recordListState.value.size
-                    )
-                }
-                val bestTime = DateUtils.formatElapsedTime(recordListState.value.first().time.seconds)
-                StatisticsSection(
-                    title = stringResource(R.string.time),
-                    painter = painterResource(R.drawable.ic_round_hourglass_empty_24),
-                    statRows = listOf(
-                        listOf(stringResource(R.string.best_time), bestTime),
-                        listOf(stringResource(R.string.average_time), averageTime),
-                    )
-                )
-                if (viewModel.selectedDifficulty == GameDifficulty.Unspecified) {
-                    val gamesStarted = savedGameList.value.size.toString()
-                    val gamesCompleted = savedGameList.value
-                        .count { it.completed && !it.giveUp && !it.canContinue }
-                        .toString()
-                    val winRate = if (savedGameList.value.isNotEmpty()) {
-                        stringResource(
-                            R.string.win_rate_percentage,
-                            viewModel.getWinRate(savedGameList.value).roundToInt()
-                        )
-                    } else {
-                        stringResource(R.string.no_value_default)
-                    }
-                    OverallStatistics(
-                        statsRow = listOf(
-                            listOf(stringResource(R.string.games_started), gamesStarted),
-                            listOf(stringResource(R.string.games_completed), gamesCompleted),
-                            listOf(stringResource(R.string.win_rate), winRate)
-                        )
-                    )
-
-                    val currentStreak = remember(savedGameList.value) {
-                        viewModel.getCurrentStreak(savedGameList.value).toString()
-                    }
-                    val maxStreak = remember(savedGameList.value) {
-                        viewModel.getMaxStreak(savedGameList.value).toString()
-                    }
-
-                    StatisticsSection(
-                        title = stringResource(R.string.win_streak),
-                        painter = painterResource(R.drawable.ic_outline_verified_24),
-                        accent = true,
-                        statRows = listOf(
-                            listOf(stringResource(R.string.current_streak), currentStreak),
-                            listOf(stringResource(R.string.best_streak), maxStreak)
-                        )
-                    )
-                    val streakCard = viewModel.streakTipCard.collectAsState(initial = false)
-                    AnimatedVisibility(visible = streakCard.value) {
-                        HelpCard(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            title = stringResource(R.string.win_streak),
-                            details = stringResource(R.string.tip_card_win_streak_summ),
-                            painter = painterResource(R.drawable.ic_outline_verified_24),
-                            onCloseClicked = { viewModel.setStreakTipCard(false) }
-                        )
-                    }
-                }
-                StatsSectionName(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
-                    title = stringResource(R.string.number_best_games, 5) +
-                            if (viewModel.selectedType != GameType.Unspecified && viewModel.selectedDifficulty != GameDifficulty.Unspecified
-                            ) {
-                                " ${stringResource(viewModel.selectedType.resName).lowercase()} " +
-                                        stringResource(viewModel.selectedDifficulty.resName).lowercase()
-                            } else {
-                                ""
-                            },
-                    painter = painterResource(R.drawable.ic_outline_star_24)
-                )
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Column {
-                        var selectedIndex by remember { mutableIntStateOf(0) }
-                        recordListState.value.take(5).forEachIndexed { index, record ->
-                            RecordItem(
-                                rank = index + 1,
-                                time = record.time,
-                                difficulty = stringResource(record.difficulty.resName),
-                                date = record.date.toLocalDateTime(),
-                                type = stringResource(record.type.resName),
-                                dateFormat = dateFormat,
-                                onClick = {
-                                    navigator.navigate(SavedGameScreenDestination(gameUid = record.board_uid))
-                                },
-                                onLongClick = {
-                                    selectedIndex = index
-                                    viewModel.showDeleteDialog = true
-                                }
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            containerColor = Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.statistics)) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        IconButton(onClick = { navigator.popBackStack() }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_round_arrow_back_24),
+                                contentDescription = stringResource(R.string.nav_back)
                             )
-                            if (index < minOf(recordListState.value.size, 5) - 1) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { navigator.navigate(GamesHistoryScreenDestination()) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_round_history_24),
+                                contentDescription = stringResource(R.string.history_title)
+                            )
+                        }
+                    }
+                )
+            },
+            contentWindowInsets = WindowInsets.statusBars
+        ) { scaffoldPadding ->
+            val recordListState = viewModel.recordList.collectAsState(initial = emptyList())
+            val savedGameList = viewModel.savedGamesList.collectAsState(initial = emptyList())
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(scaffoldPadding)
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                ChipRowDifficulty(
+                    items = listOf(
+                        GameDifficulty.Unspecified,
+                        GameDifficulty.Easy,
+                        GameDifficulty.Moderate,
+                        GameDifficulty.Hard,
+                        GameDifficulty.Challenge,
+                        GameDifficulty.Custom
+                    ),
+                    selected = viewModel.selectedDifficulty,
+                    onSelected = { viewModel.setDifficulty(it) }
+                )
+                ChipRowType(
+                    types = listOf(
+                        Pair(GameType.Default9x9, stringResource(R.string.type_default_9x9)),
+                        Pair(GameType.Default6x6, stringResource(R.string.type_default_6x6)),
+                        Pair(GameType.Default12x12, stringResource(R.string.type_default_12x12)),
+                        Pair(GameType.Killer9x9, stringResource(R.string.type_killer_9x9)),
+                        Pair(GameType.Killer6x6, stringResource(R.string.type_killer_6x6)),
+                        Pair(GameType.Killer12x12, stringResource(R.string.type_killer_12x12))
+                    ),
+                    selected = viewModel.selectedType,
+                    onSelected = { viewModel.setType(it) }
+                )
+
+                if (recordListState.value.isNotEmpty()) {
+                    val averageTime = remember(recordListState.value) {
+                        DateUtils.formatElapsedTime(
+                            recordListState.value.sumOf { it.time.seconds } / recordListState.value.size
+                        )
+                    }
+                    val bestTime = DateUtils.formatElapsedTime(recordListState.value.first().time.seconds)
+                    StatisticsSection(
+                        title = stringResource(R.string.time),
+                        painter = painterResource(R.drawable.ic_round_hourglass_empty_24),
+                        statRows = listOf(
+                            listOf(stringResource(R.string.best_time), bestTime),
+                            listOf(stringResource(R.string.average_time), averageTime),
+                        )
+                    )
+                    if (viewModel.selectedDifficulty == GameDifficulty.Unspecified) {
+                        val gamesStarted = savedGameList.value.size.toString()
+                        val gamesCompleted = savedGameList.value
+                            .count { it.completed && !it.giveUp && !it.canContinue }
+                            .toString()
+                        val winRate = if (savedGameList.value.isNotEmpty()) {
+                            stringResource(
+                                R.string.win_rate_percentage,
+                                viewModel.getWinRate(savedGameList.value).roundToInt()
+                            )
+                        } else {
+                            stringResource(R.string.no_value_default)
+                        }
+                        OverallStatistics(
+                            statsRow = listOf(
+                                listOf(stringResource(R.string.games_started), gamesStarted),
+                                listOf(stringResource(R.string.games_completed), gamesCompleted),
+                                listOf(stringResource(R.string.win_rate), winRate)
+                            )
+                        )
+
+                        val currentStreak = remember(savedGameList.value) {
+                            viewModel.getCurrentStreak(savedGameList.value).toString()
+                        }
+                        val maxStreak = remember(savedGameList.value) {
+                            viewModel.getMaxStreak(savedGameList.value).toString()
+                        }
+
+                        StatisticsSection(
+                            title = stringResource(R.string.win_streak),
+                            painter = painterResource(R.drawable.ic_outline_verified_24),
+                            accent = true,
+                            statRows = listOf(
+                                listOf(stringResource(R.string.current_streak), currentStreak),
+                                listOf(stringResource(R.string.best_streak), maxStreak)
+                            )
+                        )
+                        val streakCard = viewModel.streakTipCard.collectAsState(initial = false)
+                        AnimatedVisibility(visible = streakCard.value) {
+                            HelpCard(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                title = stringResource(R.string.win_streak),
+                                details = stringResource(R.string.tip_card_win_streak_summ),
+                                painter = painterResource(R.drawable.ic_outline_verified_24),
+                                onCloseClicked = { viewModel.setStreakTipCard(false) }
+                            )
+                        }
+                    }
+                    StatsSectionName(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                        title = stringResource(R.string.number_best_games, 5) +
+                                if (viewModel.selectedType != GameType.Unspecified && viewModel.selectedDifficulty != GameDifficulty.Unspecified
+                                ) {
+                                    " ${stringResource(viewModel.selectedType.resName).lowercase()} " +
+                                            stringResource(viewModel.selectedDifficulty.resName).lowercase()
+                                } else {
+                                    ""
+                                },
+                        painter = painterResource(R.drawable.ic_outline_star_24)
+                    )
+                    TactileSurfaceCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        shape = RoundedCornerShape(22.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Column {
+                            var selectedIndex by remember { mutableIntStateOf(0) }
+                            recordListState.value.take(5).forEachIndexed { index, record ->
+                                RecordItem(
+                                    rank = index + 1,
+                                    time = record.time,
+                                    difficulty = stringResource(record.difficulty.resName),
+                                    date = record.date.toLocalDateTime(),
+                                    type = stringResource(record.type.resName),
+                                    dateFormat = dateFormat,
+                                    onClick = {
+                                        navigator.navigate(SavedGameScreenDestination(gameUid = record.board_uid))
+                                    },
+                                    onLongClick = {
+                                        selectedIndex = index
+                                        viewModel.showDeleteDialog = true
+                                    }
+                                )
+                                if (index < minOf(recordListState.value.size, 5) - 1) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    )
+                                }
+                            }
+                            if (viewModel.showDeleteDialog) {
+                                ShowDeleteDialog(
+                                    onDismissRequest = { viewModel.showDeleteDialog = false },
+                                    onConfirm = {
+                                        viewModel.deleteRecord(
+                                            recordListState.value[selectedIndex]
+                                        )
+                                    },
+                                    index = selectedIndex
                                 )
                             }
                         }
-                        if (viewModel.showDeleteDialog) {
-                            ShowDeleteDialog(
-                                onDismissRequest = { viewModel.showDeleteDialog = false },
-                                onConfirm = {
-                                    viewModel.deleteRecord(
-                                        recordListState.value[selectedIndex]
-                                    )
-                                },
-                                index = selectedIndex
-                            )
-                        }
                     }
+                    val recordCard = viewModel.recordTipCard.collectAsState(initial = false)
+                    AnimatedVisibility(visible = recordCard.value) {
+                        HelpCard(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            title = stringResource(R.string.tip_card_records_list_title),
+                            details = stringResource(R.string.tip_card_records_list_summ),
+                            painter = painterResource(R.drawable.ic_outline_help_outline_24),
+                            onCloseClicked = { viewModel.setRecordTipCard(false) }
+                        )
+                    }
+                } else {
+                    EmptyScreen(stringResource(R.string.statistics_no_records))
                 }
-                val recordCard = viewModel.recordTipCard.collectAsState(initial = false)
-                AnimatedVisibility(visible = recordCard.value) {
-                    HelpCard(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        title = stringResource(R.string.tip_card_records_list_title),
-                        details = stringResource(R.string.tip_card_records_list_summ),
-                        painter = painterResource(R.drawable.ic_outline_help_outline_24),
-                        onCloseClicked = { viewModel.setRecordTipCard(false) }
-                    )
-                }
-            } else {
-                EmptyScreen(stringResource(R.string.statistics_no_records))
             }
         }
     }
@@ -345,12 +363,12 @@ fun StatisticsSection(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             statRows.forEach { metric ->
-                Surface(
+                TactileSurfaceCard(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Column(
                         modifier = Modifier.padding(if (statRows.size == 3) 12.dp else 16.dp),
@@ -359,7 +377,12 @@ fun StatisticsSection(
                         if (statRows.size == 2) {
                             Surface(
                                 modifier = Modifier.size(38.dp),
-                                shape = CircleShape,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+                                ),
+                                shadowElevation = 2.dp,
                                 color = if (accent) {
                                     MaterialTheme.colorScheme.tertiaryContainer
                                 } else {
@@ -553,8 +576,13 @@ fun RecordItem(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                modifier = Modifier.size(38.dp),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.size(42.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                ),
+                shadowElevation = 2.dp,
                 color = if (rank == 1) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else {
@@ -567,7 +595,15 @@ fun RecordItem(
                 }
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text("#$rank", style = MaterialTheme.typography.labelLarge.tabularNumbers())
+                    if (rank == 1) {
+                        Icon(
+                            imageVector = Icons.Rounded.EmojiEvents,
+                            contentDescription = "#$rank",
+                            modifier = Modifier.size(24.dp)
+                        )
+                    } else {
+                        Text("#$rank", style = MaterialTheme.typography.labelLarge.tabularNumbers())
+                    }
                 }
             }
             Column(
