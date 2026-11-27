@@ -2,56 +2,54 @@ package com.kaajjo.libresudoku.ui.statistics
 
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.ElevatedFilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +65,7 @@ import com.kaajjo.libresudoku.destinations.SavedGameScreenDestination
 import com.kaajjo.libresudoku.ui.components.AnimatedNavigation
 import com.kaajjo.libresudoku.ui.components.EmptyScreen
 import com.kaajjo.libresudoku.ui.components.HelpCard
+import com.kaajjo.libresudoku.ui.theme.tabularNumbers
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import java.time.Duration
@@ -138,26 +137,12 @@ fun StatisticsScreen(
             )
 
             if (recordListState.value.isNotEmpty()) {
-                var averageTime by remember {
-                    mutableStateOf(
-                        DateUtils.formatElapsedTime(recordListState.value.sumOf { it.time.seconds } / recordListState.value.count())
+                val averageTime = remember(recordListState.value) {
+                    DateUtils.formatElapsedTime(
+                        recordListState.value.sumOf { it.time.seconds } / recordListState.value.size
                     )
                 }
-                var bestTime by remember {
-                    mutableStateOf(
-                        DateUtils.formatElapsedTime(recordListState.value.first().time.seconds)
-                    )
-                }
-                LaunchedEffect(recordListState.value) {
-                    averageTime = DateUtils.formatElapsedTime(
-                        recordListState.value
-                            .sumOf { it.time.seconds } / recordListState.value.count()
-                    )
-                    bestTime = DateUtils.formatElapsedTime(
-                        recordListState.value.first().time.seconds
-                    )
-
-                }
+                val bestTime = DateUtils.formatElapsedTime(recordListState.value.first().time.seconds)
                 StatisticsSection(
                     title = stringResource(R.string.time),
                     painter = painterResource(R.drawable.ic_round_hourglass_empty_24),
@@ -167,28 +152,17 @@ fun StatisticsScreen(
                     )
                 )
                 if (viewModel.selectedDifficulty == GameDifficulty.Unspecified) {
-                    val context = LocalContext.current
-                    val gamesStarted by remember {
-                        mutableStateOf(savedGameList.value.count().toString())
-                    }
-                    val gamesCompleted by remember {
-                        mutableStateOf(
-                            savedGameList.value
-                                .count { it.completed && !it.giveUp && !it.canContinue }
-                                .toString()
+                    val gamesStarted = savedGameList.value.size.toString()
+                    val gamesCompleted = savedGameList.value
+                        .count { it.completed && !it.giveUp && !it.canContinue }
+                        .toString()
+                    val winRate = if (savedGameList.value.isNotEmpty()) {
+                        stringResource(
+                            R.string.win_rate_percentage,
+                            viewModel.getWinRate(savedGameList.value).roundToInt()
                         )
-                    }
-                    val winRate by remember {
-                        mutableStateOf(
-                            if (savedGameList.value.isNotEmpty()) {
-                                context.getString(
-                                    R.string.win_rate_percentage,
-                                    viewModel.getWinRate(savedGameList.value).roundToInt()
-                                )
-                            } else {
-                                context.getString(R.string.no_value_default)
-                            }
-                        )
+                    } else {
+                        stringResource(R.string.no_value_default)
                     }
                     OverallStatistics(
                         statsRow = listOf(
@@ -198,20 +172,17 @@ fun StatisticsScreen(
                         )
                     )
 
-                    val currentStreak by remember {
-                        mutableStateOf(
-                            viewModel.getCurrentStreak(savedGameList.value).toString()
-                        )
+                    val currentStreak = remember(savedGameList.value) {
+                        viewModel.getCurrentStreak(savedGameList.value).toString()
                     }
-                    val maxStreak by remember {
-                        mutableStateOf(
-                            viewModel.getMaxStreak(savedGameList.value).toString()
-                        )
+                    val maxStreak = remember(savedGameList.value) {
+                        viewModel.getMaxStreak(savedGameList.value).toString()
                     }
 
                     StatisticsSection(
                         title = stringResource(R.string.win_streak),
                         painter = painterResource(R.drawable.ic_outline_verified_24),
+                        accent = true,
                         statRows = listOf(
                             listOf(stringResource(R.string.current_streak), currentStreak),
                             listOf(stringResource(R.string.best_streak), maxStreak)
@@ -220,7 +191,7 @@ fun StatisticsScreen(
                     val streakCard = viewModel.streakTipCard.collectAsState(initial = false)
                     AnimatedVisibility(visible = streakCard.value) {
                         HelpCard(
-                            modifier = Modifier.padding(horizontal = 12.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                             title = stringResource(R.string.win_streak),
                             details = stringResource(R.string.tip_card_win_streak_summ),
                             painter = painterResource(R.drawable.ic_outline_verified_24),
@@ -229,7 +200,7 @@ fun StatisticsScreen(
                     }
                 }
                 StatsSectionName(
-                    modifier = Modifier.padding(start = 12.dp, top = 12.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
                     title = stringResource(R.string.number_best_games, 5) +
                             if (viewModel.selectedType != GameType.Unspecified && viewModel.selectedDifficulty != GameDifficulty.Unspecified
                             ) {
@@ -240,17 +211,18 @@ fun StatisticsScreen(
                             },
                     painter = painterResource(R.drawable.ic_outline_star_24)
                 )
-                Box(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Column {
                         var selectedIndex by remember { mutableIntStateOf(0) }
                         recordListState.value.take(5).forEachIndexed { index, record ->
                             RecordItem(
+                                rank = index + 1,
                                 time = record.time,
                                 difficulty = stringResource(record.difficulty.resName),
                                 date = record.date.toLocalDateTime(),
@@ -264,6 +236,12 @@ fun StatisticsScreen(
                                     viewModel.showDeleteDialog = true
                                 }
                             )
+                            if (index < minOf(recordListState.value.size, 5) - 1) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                )
+                            }
                         }
                         if (viewModel.showDeleteDialog) {
                             ShowDeleteDialog(
@@ -281,7 +259,7 @@ fun StatisticsScreen(
                 val recordCard = viewModel.recordTipCard.collectAsState(initial = false)
                 AnimatedVisibility(visible = recordCard.value) {
                     HelpCard(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         title = stringResource(R.string.tip_card_records_list_title),
                         details = stringResource(R.string.tip_card_records_list_summ),
                         painter = painterResource(R.drawable.ic_outline_help_outline_24),
@@ -348,35 +326,74 @@ fun StatisticsSection(
     modifier: Modifier = Modifier,
     title: String,
     painter: Painter,
-    statRows: List<List<String>>
+    statRows: List<List<String>>,
+    accent: Boolean = false
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(12.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         StatsSectionName(
             title = title,
             painter = painter
         )
-        Card(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(12.dp)
-            ) {
-
-                statRows.forEachIndexed { index, arr ->
-                    StatRow(
-                        startText = arr[0],
-                        endText = arr[1],
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                    if (index + 1 != statRows.size) {
-                        HorizontalDivider(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.outline
+            statRows.forEach { metric ->
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    Column(
+                        modifier = Modifier.padding(if (statRows.size == 3) 12.dp else 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (statRows.size == 2) {
+                            Surface(
+                                modifier = Modifier.size(38.dp),
+                                shape = CircleShape,
+                                color = if (accent) {
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                },
+                                contentColor = if (accent) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painter,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = metric[1],
+                            style = MaterialTheme.typography.headlineSmall.tabularNumbers(),
+                            fontWeight = FontWeight.Bold,
+                            color = if (accent) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                        Text(
+                            text = metric[0],
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -427,6 +444,7 @@ fun StatRow(
         )
         Text(
             text = endText,
+            style = MaterialTheme.typography.bodyLarge.tabularNumbers(),
             fontWeight = FontWeight(700)
         )
     }
@@ -442,24 +460,24 @@ fun ChipRowType(
 ) {
     LazyRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp)
     ) {
         items(types) { type ->
-            val selectedColor by animateColorAsState(
-                targetValue = if (type.first == selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                label = "Chip color animation"
-            )
-            ElevatedFilterChip(
-                modifier = Modifier.padding(horizontal = 2.dp),
+            FilterChip(
                 selected = type.first == selected,
                 onClick = { onSelected(type.first) },
                 label = { Text(type.second) },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = selectedColor,
-                    containerColor = MaterialTheme.colorScheme.surface
+                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                elevation = FilterChipDefaults.elevatedFilterChipElevation(4.dp)
+                border = if (type.first == selected) {
+                    null
+                } else {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                }
             )
         }
     }
@@ -475,14 +493,11 @@ fun ChipRowDifficulty(
 ) {
     LazyRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp)
     ) {
         items(items) { item ->
-            val selectedColor by animateColorAsState(
-                targetValue = if (selected == item) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
-            )
-            ElevatedFilterChip(
+            FilterChip(
                 selected = selected == item,
                 onClick = { onSelected(item) },
                 label = {
@@ -494,12 +509,16 @@ fun ChipRowDifficulty(
                         }
                     )
                 },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = selectedColor,
-                    containerColor = MaterialTheme.colorScheme.surface
+                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
-                elevation = FilterChipDefaults.elevatedFilterChipElevation(4.dp)
+                border = if (selected == item) {
+                    null
+                } else {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                }
             )
         }
     }
@@ -515,43 +534,63 @@ fun RecordItem(
     type: String,
     dateFormat: String,
     onClick: () -> Unit = { },
-    onLongClick: () -> Unit = { }
+    onLongClick: () -> Unit = { },
+    rank: Int = 1
 ) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+            Surface(
+                modifier = Modifier.size(38.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = if (rank == 1) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                contentColor = if (rank == 1) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("#$rank", style = MaterialTheme.typography.labelLarge.tabularNumbers())
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "$difficulty $type"
+                    text = "$difficulty $type",
+                    style = MaterialTheme.typography.titleMedium
                 )
-                Spacer(modifier = Modifier.width(14.dp))
                 Text(
-                    text = stringResource(R.string.time) + ": ${DateUtils.formatElapsedTime(time.seconds)}"
+                    text = date.format(AppSettingsManager.dateFormat(dateFormat)) +
+                        " " + date.format(DateTimeFormatter.ofPattern("HH:mm")),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Row {
-                Text(
-                    text = date.format(AppSettingsManager.dateFormat(dateFormat))
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = date.format(DateTimeFormatter.ofPattern("HH:mm"))
-                )
-            }
+            Text(
+                text = DateUtils.formatElapsedTime(time.seconds),
+                style = MaterialTheme.typography.titleMedium.tabularNumbers(),
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.Top)
+            )
         }
     }
 }

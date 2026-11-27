@@ -1,6 +1,7 @@
 package com.kaajjo.libresudoku.ui.settings
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -44,6 +46,8 @@ import com.kaajjo.libresudoku.destinations.SettingsLanguageScreenDestination
 import com.kaajjo.libresudoku.destinations.SettingsOtherScreenDestination
 import com.kaajjo.libresudoku.ui.components.AnimatedNavigation
 import com.kaajjo.libresudoku.ui.components.PreferenceRow
+import com.kaajjo.libresudoku.ui.components.PreferenceGroup
+import com.kaajjo.libresudoku.ui.components.PreferenceGroupDivider
 import com.kaajjo.libresudoku.ui.components.ScrollbarLazyColumn
 import com.kaajjo.libresudoku.ui.components.collapsing_topappbar.CollapsingTitle
 import com.kaajjo.libresudoku.ui.components.collapsing_topappbar.CollapsingTopAppBar
@@ -68,72 +72,86 @@ fun SettingsCategoriesScreen(
         ScrollbarLazyColumn(
             modifier = Modifier
                 .padding(paddingValues)
-                .fillMaxWidth()
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                PreferenceRow(
-                    title = stringResource(R.string.pref_appearance),
-                    subtitle = stringResource(R.string.perf_appearance_summary),
-                    onClick = {
-                        navigator.navigate(SettingsAppearanceScreenDestination())
-                    },
-                    painter = rememberVectorPainter(Icons.Outlined.Palette)
-                )
+                PreferenceGroup {
+                    PreferenceRow(
+                        title = stringResource(R.string.pref_appearance),
+                        subtitle = stringResource(R.string.perf_appearance_summary),
+                        onClick = {
+                            navigator.navigate(SettingsAppearanceScreenDestination())
+                        },
+                        painter = rememberVectorPainter(Icons.Outlined.Palette),
+                        action = { SettingsNavigationChevron() }
+                    )
+                    PreferenceGroupDivider()
+                    PreferenceRow(
+                        title = stringResource(R.string.pref_gameplay),
+                        subtitle = stringResource(R.string.perf_gameplay_summary),
+                        onClick = {
+                            navigator.navigate(SettingsGameplayScreenDestination())
+                        },
+                        painter = rememberVectorPainter(Icons.Outlined.Extension),
+                        action = { SettingsNavigationChevron() }
+                    )
+                    PreferenceGroupDivider()
+                    PreferenceRow(
+                        title = stringResource(R.string.pref_assistance),
+                        subtitle = stringResource(R.string.perf_assistance_summary),
+                        onClick = {
+                            navigator.navigate(SettingsAssistanceScreenDestination())
+                        },
+                        painter = rememberVectorPainter(Icons.Outlined.TipsAndUpdates),
+                        action = { SettingsNavigationChevron() }
+                    )
+                    PreferenceGroupDivider()
+                    PreferenceRow(
+                        title = stringResource(R.string.advanced_hint_title),
+                        subtitle = stringResource(R.string.advanced_hint_summary),
+                        onClick = { navigator.navigate(SettingsAdvancedHintScreenDestination()) },
+                        painter = rememberVectorPainter(Icons.Rounded.AutoAwesome),
+                        action = { SettingsNavigationChevron() }
+                    )
+                }
             }
 
             item {
-                PreferenceRow(
-                    title = stringResource(R.string.pref_gameplay),
-                    subtitle = stringResource(R.string.perf_gameplay_summary),
-                    onClick = {
-                        navigator.navigate(SettingsGameplayScreenDestination())
-                    },
-                    painter = rememberVectorPainter(Icons.Outlined.Extension)
-                )
-            }
-
-            item {
-                PreferenceRow(
-                    title = stringResource(R.string.pref_assistance),
-                    subtitle = stringResource(R.string.perf_assistance_summary),
-                    onClick = {
-                        navigator.navigate(SettingsAssistanceScreenDestination())
-                    },
-                    painter = rememberVectorPainter(Icons.Outlined.TipsAndUpdates)
-                )
-            }
-
-            item {
-                PreferenceRow(
-                    title = stringResource(R.string.advanced_hint_title),
-                    subtitle = stringResource(R.string.advanced_hint_summary),
-                    onClick = { navigator.navigate(SettingsAdvancedHintScreenDestination()) },
-                    painter = rememberVectorPainter(Icons.Rounded.AutoAwesome)
-                )
-            }
-
-            item {
-                PreferenceRow(
-                    title = stringResource(R.string.pref_app_language),
-                    subtitle = currentLanguage,
-                    onClick = {
-                        navigator.navigate(SettingsLanguageScreenDestination())
-                    },
-                    painter = rememberVectorPainter(Icons.Outlined.Language)
-                )
-            }
-            item {
-                PreferenceRow(
-                    title = stringResource(R.string.pref_other),
-                    subtitle = stringResource(R.string.perf_other_summary),
-                    onClick = {
-                        navigator.navigate(SettingsOtherScreenDestination(launchedFromGame = launchedFromGame))
-                    },
-                    painter = rememberVectorPainter(Icons.Outlined.MoreHoriz)
-                )
+                PreferenceGroup {
+                    PreferenceRow(
+                        title = stringResource(R.string.pref_app_language),
+                        subtitle = currentLanguage,
+                        onClick = {
+                            navigator.navigate(SettingsLanguageScreenDestination())
+                        },
+                        painter = rememberVectorPainter(Icons.Outlined.Language),
+                        action = { SettingsNavigationChevron() }
+                    )
+                    PreferenceGroupDivider()
+                    PreferenceRow(
+                        title = stringResource(R.string.pref_other),
+                        subtitle = stringResource(R.string.perf_other_summary),
+                        onClick = {
+                            navigator.navigate(SettingsOtherScreenDestination(launchedFromGame = launchedFromGame))
+                        },
+                        painter = rememberVectorPainter(Icons.Outlined.MoreHoriz),
+                        action = { SettingsNavigationChevron() }
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun SettingsNavigationChevron() {
+    Icon(
+        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable

@@ -2,7 +2,6 @@ package com.kaajjo.libresudoku.ui.gameshistory
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,27 +9,28 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -54,6 +54,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,6 +71,7 @@ import com.kaajjo.libresudoku.ui.components.AnimatedNavigation
 import com.kaajjo.libresudoku.ui.components.EmptyScreen
 import com.kaajjo.libresudoku.ui.components.ScrollbarLazyColumn
 import com.kaajjo.libresudoku.ui.components.board.BoardPreview
+import com.kaajjo.libresudoku.ui.theme.tabularNumbers
 import com.kaajjo.libresudoku.ui.util.disableSplitMotionEvents
 import com.materialkolor.ktx.harmonize
 import com.ramcosta.composedestinations.annotation.Destination
@@ -135,6 +137,7 @@ fun GamesHistoryScreen(
                     )
                 }
                 LaunchedEffect(
+                    games,
                     viewModel.sortType,
                     viewModel.sortEntry,
                     viewModel.filterDifficulties,
@@ -148,12 +151,14 @@ fun GamesHistoryScreen(
                 ScrollbarLazyColumn(
                     modifier = Modifier
                         .disableSplitMotionEvents(),
-                    state = lazyListState
+                    state = lazyListState,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     itemsIndexed(
                         filteredAndSortedBoards,
                         key = { _, game -> game.first.uid }
-                    ) { index, game ->
+                    ) { _, game ->
                         SudokuHistoryItem(
                             board = game.first.currentBoard,
                             savedGame = game.first,
@@ -165,14 +170,6 @@ fun GamesHistoryScreen(
                             dateTimeFormatter = AppSettingsManager.dateFormat(dateFormat),
                             date = game.first.startedAt
                         )
-                        if (index < filteredAndSortedBoards.size - 1) {
-                            HorizontalDivider(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(CircleShape)
-                                    .padding(horizontal = 12.dp, vertical = 1.dp)
-                            )
-                        }
                     }
                 }
             }
@@ -183,15 +180,22 @@ fun GamesHistoryScreen(
 
     if (filterBottomSheet) {
         ModalBottomSheet(onDismissRequest = { filterBottomSheet = false }) {
-            Column(Modifier.padding(vertical = 12.dp)) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text(
                     text = stringResource(R.string.sort_label),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(start = 12.dp)
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     item {
                         val iconRotation by animateFloatAsState(
@@ -223,11 +227,12 @@ fun GamesHistoryScreen(
                 }
                 Text(
                     text = stringResource(R.string.filter_label),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(start = 12.dp)
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(
@@ -249,7 +254,7 @@ fun GamesHistoryScreen(
                     }
                 }
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(
@@ -272,7 +277,7 @@ fun GamesHistoryScreen(
                     }
                 }
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(
@@ -308,21 +313,23 @@ fun SudokuHistoryItem(
     dateTimeFormatter: DateTimeFormatter,
     date: ZonedDateTime?
 ) {
-    Box(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .size(130.dp)
-                    .align(Alignment.CenterVertically)
+                    .size(108.dp)
+                    .clip(RoundedCornerShape(12.dp))
             ) {
                 BoardPreview(
                     size = sqrt(board.length.toFloat()).toInt(),
@@ -330,44 +337,65 @@ fun SudokuHistoryItem(
                 )
             }
             Column(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column {
-                    Text("$difficulty $type")
+                Text(
+                    text = "$difficulty $type",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Schedule,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Text(
                         text = stringResource(
                             R.string.history_item_time,
                             savedGame.timer
                                 .toKotlinDuration()
                                 .toFormattedString()
-                        )
+                        ),
+                        style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                        fontWeight = FontWeight.SemiBold
                     )
-                    Text(stringResource(R.string.history_item_id, savedGame.uid))
                 }
-
-
                 if (date != null) {
-                    val startedAtDate by remember(savedGame) {
-                        mutableStateOf(
-                            date.format(dateTimeFormatter)
-                        )
+                    val startedAtDate = remember(date, dateTimeFormatter) {
+                        date.format(dateTimeFormatter)
                     }
-                    val startedAtTime by remember(savedGame) {
-                        mutableStateOf(
-                            date.format(DateTimeFormatter.ofPattern("HH:mm"))
-                        )
+                    val startedAtTime = remember(date) {
+                        date.format(DateTimeFormatter.ofPattern("HH:mm"))
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(startedAtDate)
-                        Text(startedAtTime)
+                        Text(
+                            text = startedAtDate,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = startedAtTime,
+                            style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.history_item_id, savedGame.uid),
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (savedGame.canContinue) {
                     ColorfulBadge(
-                        text = stringResource(R.string.can_continue_label)
+                        text = stringResource(R.string.can_continue_label),
+                        shape = CircleShape
                     )
                 }
             }
@@ -383,7 +411,7 @@ fun ColorfulBadge(
     foreground: Color = MaterialTheme.colorScheme.onPrimaryContainer,
     background: Color = MaterialTheme.colorScheme.primaryContainer.harmonize(other = Color.Green),
     style: TextStyle = MaterialTheme.typography.labelSmall,
-    shape: Shape = MaterialTheme.shapes.medium
+    shape: Shape = CircleShape
 ) {
     Box(
         modifier = modifier
@@ -391,7 +419,7 @@ fun ColorfulBadge(
                 color = background,
                 shape = shape
             )
-            .padding(vertical = 4.dp, horizontal = 8.dp)
+            .padding(vertical = 5.dp, horizontal = 10.dp)
     ) {
         Text(
             text = text,
