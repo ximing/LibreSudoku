@@ -1,6 +1,8 @@
 package com.kaajjo.libresudoku.ui.components.board
 
 import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -9,9 +11,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -23,14 +26,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -110,367 +112,320 @@ fun Board(
     crossHighlight: Boolean = false,
     cages: List<Cage> = emptyList()
 ) {
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .padding(4.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth().aspectRatio(1f),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, boardColors.thickLineColor.copy(alpha = 0.35f))
     ) {
-        val maxWidth = constraints.maxWidth.toFloat()
+        BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
+            val maxWidth = constraints.maxWidth.toFloat()
+            val cellSize = maxWidth / size.toFloat()
+            val cellSizeDivWidth = cellSize / ceil(sqrt(size.toFloat()))
 
-        // single cell size
-        val cellSize by remember(size) { mutableFloatStateOf(maxWidth / size.toFloat()) }
-        // div for notes in one row in cell
-        val cellSizeDivWidth by remember(size) { mutableFloatStateOf(cellSize / ceil(sqrt(size.toFloat()))) }
+            val errorColor = boardColors.errorColor
+            val foregroundColor = boardColors.foregroundColor
+            val thickLineColor = boardColors.thickLineColor
+            val thinLineColor = boardColors.thinLineColor
+            // locked numbers
+            val altForegroundColor = boardColors.altForegroundColor
+            val notesColor = boardColors.notesColor
 
-        val errorColor = boardColors.errorColor
-        val foregroundColor = boardColors.foregroundColor
-        val thickLineColor = boardColors.thickLineColor
-        val thinLineColor = boardColors.thinLineColor
-        // locked numbers
-        val altForegroundColor = boardColors.altForegroundColor
-        val notesColor = boardColors.notesColor
+            // highlight (cells)
+            val highlightColor = boardColors.highlightColor
 
-        // highlight (cells)
-        val highlightColor = boardColors.highlightColor
+            val vertThick by remember(size) { mutableIntStateOf(floor(sqrt(size.toFloat())).toInt()) }
+            val horThick by remember(size) { mutableIntStateOf(ceil(sqrt(size.toFloat())).toInt()) }
 
-        val vertThick by remember(size) { mutableIntStateOf(floor(sqrt(size.toFloat())).toInt()) }
-        val horThick by remember(size) { mutableIntStateOf(ceil(sqrt(size.toFloat())).toInt()) }
-
-        var fontSizePx by remember { mutableFloatStateOf(1f) }
-        with(LocalDensity.current) {
-            LaunchedEffect(autoFontSize, size, mainTextSize) {
-                fontSizePx = if (autoFontSize) {
-                    (cellSize * 0.9f).toSp().toPx()
-                } else {
-                    mainTextSize.toPx()
-                }
+            val density = LocalDensity.current
+            val fontSizePx = with(density) {
+                if (autoFontSize) cellSize * 0.9f else mainTextSize.toPx()
             }
-        }
-        val noteSizePx = with(LocalDensity.current) { (cellSizeDivWidth * 0.8f).toSp().toPx() }
-        val killerSumSizePx = with(LocalDensity.current) { noteSizePx * 1.1f }
+            val noteSizePx = with(density) {
+                if (autoFontSize) cellSizeDivWidth * 0.8f else noteTextSize.toPx()
+            }
+            val killerSumSizePx = noteSizePx * 1.1f
+            val thinLineWidth = with(density) { 0.85.dp.toPx() }
+            val thickLineWidth = with(density) { 2.dp.toPx() }
+            val cornerRadiusPx = with(density) { 12.dp.toPx() }
+            val focusInset = with(density) { 2.dp.toPx() }
+            val killerSumBounds = remember { android.graphics.Rect() }
 
-        val thinLineWidth = with(LocalDensity.current) { 1.3.dp.toPx() }
-        val thickLineWidth = with(LocalDensity.current) { 1.3.dp.toPx() }
-
-        val killerSumBounds by remember { mutableStateOf(android.graphics.Rect()) }
-
-        // paints
-        // numbers
-        var textPaint by remember(fontSizePx) {
-            mutableStateOf(
-                Paint().apply {
+            // Recreate paints when dimensions or theme colors change, including live Monet updates.
+            val textPaint = remember(fontSizePx, foregroundColor) {
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = foregroundColor.toArgb()
-                    isAntiAlias = true
                     textSize = fontSizePx
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+                    fontFeatureSettings = "tnum"
                 }
-            )
-        }
-        // errors
-        var errorTextPaint by remember {
-            mutableStateOf(
-                Paint().apply {
-                    color = errorColor.toArgb()
-                    isAntiAlias = true
-                    textSize = fontSizePx
-                }
-            )
-        }
-        // locked numbers
-        var lockedTextPaint by remember {
-            mutableStateOf(
-                Paint().apply {
+            }
+            val errorTextPaint = remember(fontSizePx, errorColor) {
+                Paint(textPaint).apply { color = errorColor.toArgb() }
+            }
+            val lockedTextPaint = remember(fontSizePx, altForegroundColor) {
+                Paint(textPaint).apply {
                     color = altForegroundColor.toArgb()
-                    isAntiAlias = true
-                    textSize = fontSizePx
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 }
-            )
-        }
-
-        // notes
-        var notePaint by remember {
-            mutableStateOf(
-                Paint().apply {
+            }
+            val notePaint = remember(noteSizePx, notesColor) {
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = notesColor.toArgb()
-                    isAntiAlias = true
                     textSize = noteSizePx
+                    fontFeatureSettings = "tnum"
                 }
-            )
-        }
-
-        val noteHighlightPaint by remember {
-            mutableStateOf(
-                Paint().apply {
+            }
+            val noteHighlightPaint = remember(highlightColor) {
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = highlightColor.copy(alpha = 0.3f).toArgb()
-                    isAntiAlias = true
                 }
-            )
-        }
+            }
+            val killerSumPaint = remember(killerSumSizePx, notesColor) {
+                Paint(notePaint).apply { textSize = killerSumSizePx }
+            }
 
-        var killerSumPaint by remember {
-            mutableStateOf(
-                Paint().apply {
-                    color = notesColor.toArgb()
-                    isAntiAlias = true
-                    textSize = killerSumSizePx
-                }
-            )
-        }
+            var zoom by remember(enabled) { mutableFloatStateOf(1f) }
+            var offset by remember(enabled) { mutableStateOf(Offset.Zero) }
 
-        val context = LocalContext.current
-        LaunchedEffect(mainTextSize, noteTextSize, boardColors) {
-            textPaint = Paint().apply {
-                color = foregroundColor.toArgb()
-                isAntiAlias = true
-                textSize = fontSizePx
-            }
-            notePaint = Paint().apply {
-                color = notesColor.toArgb()
-                isAntiAlias = true
-                textSize = noteSizePx
-            }
-            errorTextPaint = Paint().apply {
-                color = Color(230, 67, 83).toArgb()
-                isAntiAlias = true
-                textSize = fontSizePx
-            }
-            lockedTextPaint = Paint().apply {
-                color = altForegroundColor.toArgb()
-                isAntiAlias = true
-                textSize = fontSizePx
-            }
-            killerSumPaint = Paint().apply {
-                color = notesColor.toArgb()
-                isAntiAlias = true
-                textSize = killerSumSizePx
-            }
-        }
-
-        var zoom by remember(enabled) { mutableFloatStateOf(1f) }
-        var offset by remember(enabled) { mutableStateOf(Offset.Zero) }
-
-        val boardModifier = Modifier
-            .fillMaxSize()
-            .pointerInput(key1 = enabled, key2 = board) {
-                detectTapGestures(
-                    onTap = {
-                        val totalOffset = it / zoom + offset
-                        val row =
-                            floor((totalOffset.y) / cellSize)
-                                .toInt()
-                                .coerceIn(board.indices)
-                        val column =
-                            floor((totalOffset.x) / cellSize)
-                                .toInt()
-                                .coerceIn(board.indices)
-                        onClick(board[row][column])
-                    },
-                    onLongPress = {
-                        if (enabled) {
+            val boardModifier = Modifier
+                .fillMaxSize()
+                .pointerInput(key1 = enabled, key2 = board) {
+                    detectTapGestures(
+                        onTap = {
                             val totalOffset = it / zoom + offset
-                            val row = floor((totalOffset.y) / cellSize).toInt()
-                            val column = floor((totalOffset.x) / cellSize).toInt()
-                            onLongClick(board[row][column])
-                        }
-                    }
-                )
-            }
-
-        val zoomModifier = Modifier
-            .pointerInput(enabled) {
-                detectTransformGestures(
-                    onGesture = { gestureCentroid, gesturePan, gestureZoom, _ ->
-                        if (enabled) {
-                            val oldScale = zoom
-                            val newScale = (zoom * gestureZoom).coerceIn(1f..3f)
-
-                            offset = (offset + gestureCentroid / oldScale) -
-                                    (gestureCentroid / newScale + gesturePan / oldScale)
-
-                            zoom = newScale
-                            if (offset.x < 0) {
-                                offset = Offset(0f, offset.y)
-                            } else if (maxWidth - offset.x < maxWidth / zoom) {
-                                offset = offset.copy(x = maxWidth - maxWidth / zoom)
-                            }
-                            if (offset.y < 0) {
-                                offset = Offset(offset.x, 0f)
-                            } else if (maxWidth - offset.y < maxWidth / zoom) {
-                                offset = offset.copy(y = maxWidth - maxWidth / zoom)
+                            val row =
+                                floor((totalOffset.y) / cellSize)
+                                    .toInt()
+                                    .coerceIn(board.indices)
+                            val column =
+                                floor((totalOffset.x) / cellSize)
+                                    .toInt()
+                                    .coerceIn(board.indices)
+                            onClick(board[row][column])
+                        },
+                        onLongPress = {
+                            if (enabled) {
+                                val totalOffset = it / zoom + offset
+                                val row = floor((totalOffset.y) / cellSize).toInt().coerceIn(board.indices)
+                                val column = floor((totalOffset.x) / cellSize).toInt().coerceIn(board.indices)
+                                onLongClick(board[row][column])
                             }
                         }
-                    }
-                )
-            }
-            .graphicsLayer {
-                translationX = -offset.x * zoom
-                translationY = -offset.y * zoom
-                scaleX = zoom
-                scaleY = zoom
-                TransformOrigin(0f, 0f).also { transformOrigin = it }
-            }
-        Canvas(
-            modifier = if (zoomable) boardModifier.then(zoomModifier) else boardModifier
-        ) {
-            val cornerRadius = CornerRadius(15f, 15f)
+                    )
+                }
 
-            if (selectedCell.row >= 0 && selectedCell.col >= 0) {
-                // current cell
-                drawRoundCell(
-                    row = selectedCell.row,
-                    col = selectedCell.col,
-                    gameSize = size,
-                    rect = Rect(
-                        offset = Offset(
-                            x = selectedCell.col * cellSize,
-                            y = selectedCell.row * cellSize
-                        ),
-                        size = Size(cellSize, cellSize)
-                    ),
-                    color = highlightColor.copy(alpha = 0.2f),
-                    cornerRadius = cornerRadius
-                )
-                if (positionLines) {
+            val zoomModifier = Modifier
+                .pointerInput(enabled) {
+                    detectTransformGestures(
+                        onGesture = { gestureCentroid, gesturePan, gestureZoom, _ ->
+                            if (enabled) {
+                                val oldScale = zoom
+                                val newScale = (zoom * gestureZoom).coerceIn(1f..3f)
+
+                                offset = (offset + gestureCentroid / oldScale) -
+                                        (gestureCentroid / newScale + gesturePan / oldScale)
+
+                                zoom = newScale
+                                if (offset.x < 0) {
+                                    offset = Offset(0f, offset.y)
+                                } else if (maxWidth - offset.x < maxWidth / zoom) {
+                                    offset = offset.copy(x = maxWidth - maxWidth / zoom)
+                                }
+                                if (offset.y < 0) {
+                                    offset = Offset(offset.x, 0f)
+                                } else if (maxWidth - offset.y < maxWidth / zoom) {
+                                    offset = offset.copy(y = maxWidth - maxWidth / zoom)
+                                }
+                            }
+                        }
+                    )
+                }
+                .graphicsLayer {
+                    translationX = -offset.x * zoom
+                    translationY = -offset.y * zoom
+                    scaleX = zoom
+                    scaleY = zoom
+                    TransformOrigin(0f, 0f).also { transformOrigin = it }
+                }
+            Canvas(
+                modifier = if (zoomable) boardModifier.then(zoomModifier) else boardModifier
+            ) {
+                val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+
+                // Background layers run from broad context to the focused cell.
+                if (crossHighlight && size != 6) {
+                    drawCrossSelection(
+                        gameSize = size,
+                        sectionWidth = getSectionWidthForSize(size),
+                        sectionHeight = getSectionHeightForSize(size),
+                        color = highlightColor.copy(alpha = 0.08f),
+                        cellSize = cellSize
+                    )
+                }
+                if (selectedCell.row in 0 until size && selectedCell.col in 0 until size && positionLines) {
                     drawPositionLines(
                         row = selectedCell.row,
                         col = selectedCell.col,
                         gameSize = size,
-                        color = highlightColor.copy(alpha = 0.1f),
+                        color = highlightColor.copy(alpha = 0.08f),
                         cellSize = cellSize,
                         lineLength = maxWidth,
                         cornerRadius = cornerRadius
                     )
                 }
-            }
-            if (identicalNumbersHighlight) {
-                for (i in 0 until size) {
-                    for (j in 0 until size) {
-                        if (board[i][j].value == selectedCell.value && board[i][j].value != 0) {
-                            drawRoundCell(
-                                row = board[i][j].row,
-                                col = board[i][j].col,
-                                gameSize = size,
-                                rect = Rect(
-                                    offset = Offset(
-                                        x = board[i][j].col * cellSize,
-                                        y = board[i][j].row * cellSize
+                if (identicalNumbersHighlight) {
+                    for (i in 0 until size) {
+                        for (j in 0 until size) {
+                            if (board[i][j].value == selectedCell.value && board[i][j].value != 0) {
+                                drawRoundCell(
+                                    row = board[i][j].row,
+                                    col = board[i][j].col,
+                                    gameSize = size,
+                                    rect = Rect(
+                                        offset = Offset(
+                                            x = board[i][j].col * cellSize,
+                                            y = board[i][j].row * cellSize
+                                        ),
+                                        size = Size(cellSize, cellSize)
                                     ),
-                                    size = Size(cellSize, cellSize)
-                                ),
-                                color = highlightColor.copy(alpha = 0.2f),
-                                cornerRadius = cornerRadius
-                            )
+                                    color = highlightColor.copy(alpha = 0.22f),
+                                    cornerRadius = cornerRadius
+                                )
+                            }
                         }
                     }
                 }
-            }
-            cellsToHighlight?.forEach {
-                drawRoundCell(
-                    row = it.row,
-                    col = it.col,
-                    gameSize = size,
-                    color = highlightColor.copy(alpha = 0.3f),
-                    rect = Rect(
-                        Offset(
-                            x = it.col * cellSize,
-                            y = it.row * cellSize
+                cellsToHighlight?.forEach {
+                    drawRoundCell(
+                        row = it.row,
+                        col = it.col,
+                        gameSize = size,
+                        color = highlightColor.copy(alpha = 0.3f),
+                        rect = Rect(
+                            Offset(
+                                x = it.col * cellSize,
+                                y = it.row * cellSize
+                            ),
+                            size = Size(cellSize, cellSize)
                         ),
-                        size = Size(cellSize, cellSize)
-                    ),
+                        cornerRadius = cornerRadius
+                    )
+                }
+
+                if (errorsHighlight) {
+                    board.flatten().filter { it.error && it.value != 0 }.forEach { cell ->
+                        drawRoundCell(
+                            row = cell.row,
+                            col = cell.col,
+                            gameSize = size,
+                            rect = Rect(Offset(cell.col * cellSize, cell.row * cellSize), Size(cellSize, cellSize)),
+                            color = errorColor.copy(alpha = 0.14f),
+                            cornerRadius = cornerRadius
+                        )
+                    }
+                }
+                if (selectedCell.row in 0 until size && selectedCell.col in 0 until size) {
+                    drawRoundCell(
+                        row = selectedCell.row,
+                        col = selectedCell.col,
+                        gameSize = size,
+                        rect = Rect(Offset(selectedCell.col * cellSize, selectedCell.row * cellSize), Size(cellSize, cellSize)),
+                        color = highlightColor.copy(alpha = 0.30f),
+                        cornerRadius = cornerRadius
+                    )
+                }
+
+                drawBoardFrame(
+                    thickLineColor = thickLineColor,
+                    thickLineWidth = thickLineWidth,
+                    maxWidth = maxWidth,
                     cornerRadius = cornerRadius
                 )
-            }
 
-            drawBoardFrame(
-                thickLineColor = thickLineColor,
-                thickLineWidth = thickLineWidth,
-                maxWidth = maxWidth,
-                cornerRadius = CornerRadius(15f, 15f)
-            )
-
-            // horizontal line
-            for (i in 1 until size) {
-                val isThickLine = i % horThick == 0
-                drawLine(
-                    color = if (isThickLine) thickLineColor else thinLineColor,
-                    start = Offset(cellSize * i.toFloat(), 0f),
-                    end = Offset(cellSize * i.toFloat(), maxWidth),
-                    strokeWidth = if (isThickLine) thickLineWidth else thinLineWidth
-                )
-            }
-            // vertical line
-            for (i in 1 until size) {
-                val isThickLine = i % vertThick == 0
-                if (maxWidth >= cellSize * i) {
+                // horizontal line
+                for (i in 1 until size) {
+                    val isThickLine = i % horThick == 0
                     drawLine(
                         color = if (isThickLine) thickLineColor else thinLineColor,
-                        start = Offset(0f, cellSize * i.toFloat()),
-                        end = Offset(maxWidth, cellSize * i.toFloat()),
+                        start = Offset(cellSize * i.toFloat(), 0f),
+                        end = Offset(cellSize * i.toFloat(), maxWidth),
                         strokeWidth = if (isThickLine) thickLineWidth else thinLineWidth
                     )
                 }
-            }
-
-            drawNumbers(
-                size = size,
-                board = board,
-                highlightErrors = errorsHighlight,
-                errorTextPaint = errorTextPaint,
-                lockedTextPaint = lockedTextPaint,
-                textPaint = textPaint,
-                questions = questions,
-                cellSize = cellSize
-            )
-
-            if (!notes.isNullOrEmpty() && !questions && renderNotes) {
-                drawNotes(
-                    size = size,
-                    paint = notePaint,
-                    highlightPaint = noteHighlightPaint,
-                    notes = notes,
-                    notesToHighlight = notesToHighlight,
-                    cellSize = cellSize,
-                    cellSizeDivWidth = cellSizeDivWidth,
-                    killerSumBounds = killerSumBounds
-                )
-            }
-
-            // doesn't look good on 6x6
-            if (crossHighlight && size != 6) {
-                drawCrossSelection(
-                    gameSize = size,
-                    sectionWidth = getSectionWidthForSize(size),
-                    sectionHeight = getSectionHeightForSize(size),
-                    color = highlightColor.copy(alpha = 0.1f),
-                    cellSize = cellSize
-                )
-            }
-
-            if (cages.isNotEmpty()) {
-                cages.forEach { cage ->
-                    val textToDraw = if (questions) "?" else cage.sum.toString()
-                    killerSumPaint.getTextBounds(textToDraw, 0, textToDraw.length, killerSumBounds)
-                    val cellWithSum = cage.cells.first()
-                    drawIntoCanvas { canvas ->
-                        canvas.nativeCanvas.drawText(
-                            textToDraw,
-                            cellWithSum.col * cellSize + (cellSize * 0.05f),
-                            cellWithSum.row * cellSize + killerSumBounds.height() + (cellSize * 0.05f),
-                            killerSumPaint
+                // vertical line
+                for (i in 1 until size) {
+                    val isThickLine = i % vertThick == 0
+                    if (maxWidth >= cellSize * i) {
+                        drawLine(
+                            color = if (isThickLine) thickLineColor else thinLineColor,
+                            start = Offset(0f, cellSize * i.toFloat()),
+                            end = Offset(maxWidth, cellSize * i.toFloat()),
+                            strokeWidth = if (isThickLine) thickLineWidth else thinLineWidth
                         )
                     }
+                }
 
-                    drawKillerCage(
-                        cage = cage,
-                        cellWithSum = cellWithSum,
-                        cellSize = cellSize,
-                        strokeWidth = thickLineWidth,
-                        color = thinLineColor,
-                        cornerTextPadding = Offset(
-                            killerSumBounds.width().toFloat(),
-                            killerSumBounds.height().toFloat()
-                        )
+                if (selectedCell.row in 0 until size && selectedCell.col in 0 until size) {
+                    drawRoundRect(
+                        color = highlightColor.copy(alpha = 0.85f),
+                        topLeft = Offset(selectedCell.col * cellSize + focusInset, selectedCell.row * cellSize + focusInset),
+                        size = Size(cellSize - focusInset * 2, cellSize - focusInset * 2),
+                        cornerRadius = CornerRadius(cornerRadiusPx / 2, cornerRadiusPx / 2),
+                        style = Stroke(width = thickLineWidth)
                     )
+                }
+
+                drawNumbers(
+                    size = size,
+                    board = board,
+                    highlightErrors = errorsHighlight,
+                    errorTextPaint = errorTextPaint,
+                    lockedTextPaint = lockedTextPaint,
+                    textPaint = textPaint,
+                    questions = questions,
+                    cellSize = cellSize
+                )
+
+                if (!notes.isNullOrEmpty() && !questions && renderNotes) {
+                    drawNotes(
+                        size = size,
+                        paint = notePaint,
+                        highlightPaint = noteHighlightPaint,
+                        notes = notes,
+                        notesToHighlight = notesToHighlight,
+                        cellSize = cellSize,
+                        cellSizeDivWidth = cellSizeDivWidth,
+                        killerSumBounds = killerSumBounds
+                    )
+                }
+
+                if (cages.isNotEmpty()) {
+                    cages.forEach { cage ->
+                        val textToDraw = if (questions) "?" else cage.sum.toString()
+                        killerSumPaint.getTextBounds(textToDraw, 0, textToDraw.length, killerSumBounds)
+                        val cellWithSum = cage.cells.first()
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawText(
+                                textToDraw,
+                                cellWithSum.col * cellSize + (cellSize * 0.05f),
+                                cellWithSum.row * cellSize + killerSumBounds.height() + (cellSize * 0.05f),
+                                killerSumPaint
+                            )
+                        }
+
+                        drawKillerCage(
+                            cage = cage,
+                            cellWithSum = cellWithSum,
+                            cellSize = cellSize,
+                            strokeWidth = thickLineWidth,
+                            color = thinLineColor,
+                            cornerTextPadding = Offset(
+                                killerSumBounds.width().toFloat(),
+                                killerSumBounds.height().toFloat()
+                            )
+                        )
+                    }
                 }
             }
         }

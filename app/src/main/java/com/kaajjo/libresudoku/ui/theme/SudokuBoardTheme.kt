@@ -4,7 +4,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.kaajjo.libresudoku.ui.theme.ColorUtils.blend
-import com.kaajjo.libresudoku.ui.theme.ColorUtils.harmonizeWithPrimary
 
 object BoardColors {
     inline val foregroundColor: Color
@@ -22,14 +21,11 @@ object BoardColors {
         )
     inline val altForegroundColor: Color
         @Composable
-        get() = MaterialTheme.colorScheme.onSurfaceVariant.blend(
-            MaterialTheme.colorScheme.secondary,
-            0.5f
-        ).copy(alpha = 0.85f)
+        get() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
 
     inline val errorColor: Color
         @Composable
-        get() = Color(230, 67, 83).harmonizeWithPrimary()
+        get() = MaterialTheme.colorScheme.error
 
     inline val highlightColor: Color
         @Composable

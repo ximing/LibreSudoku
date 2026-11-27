@@ -11,10 +11,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,17 +21,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -50,7 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +63,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -88,6 +94,7 @@ import com.kaajjo.libresudoku.ui.game.models.GameUiEvent
 import com.kaajjo.libresudoku.ui.game.models.GameUiSideEffect
 import com.kaajjo.libresudoku.ui.game.models.GameUiState
 import com.kaajjo.libresudoku.ui.onboarding.FirstGameDialog
+import com.kaajjo.libresudoku.ui.theme.tabularNumbers
 import com.kaajjo.libresudoku.ui.util.ReverseArrangement
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -300,45 +307,41 @@ private fun GameScreenContent(
         }
 
         Column(
-            modifier = Modifier.padding(scaffoldPaddings).padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.SpaceEvenly
+            modifier = Modifier.fillMaxSize()
+                .padding(scaffoldPaddings)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            AnimatedVisibility(visible = !uiState.endGame) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    TopBoardSection(stringResource(uiState.gameDifficulty.resName))
-                    if (settings.mistakesLimit && settings.mistakesMethod != 0) {
-                        TopBoardSection(
-                            stringResource(
-                                R.string.mistakes_number_out_of,
-                                uiState.mistakesCount,
-                                PreferencesConstants.MISTAKES_LIMIT
-                            )
-                        )
-                    }
-                    AnimatedVisibility(visible = settings.timerEnabled || uiState.endGame) {
-                        TopBoardSection(uiState.timeText)
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TopBoardSection(
+                    text = stringResource(uiState.gameDifficulty.resName),
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (settings.mistakesLimit && settings.mistakesMethod != 0 && !uiState.endGame) {
+                    TopBoardSection(
+                        text = stringResource(
+                            R.string.mistakes_number_out_of,
+                            uiState.mistakesCount,
+                            PreferencesConstants.MISTAKES_LIMIT
+                        ),
+                        isError = uiState.mistakesCount > 0
+                    )
+                }
+                if (settings.timerEnabled || uiState.endGame) {
+                    TopBoardSection(
+                        text = uiState.timeText,
+                        icon = Icons.Rounded.Schedule,
+                        muted = !uiState.gamePlaying && !uiState.endGame
+                    )
                 }
             }
 
-            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                Column(modifier = Modifier.align(Alignment.Center)) {
-                    AnimatedVisibility(
-                        visible = !uiState.gamePlaying && !uiState.endGame,
-                        enter = expandVertically(clip = false) + fadeIn(),
-                        exit = shrinkVertically(clip = false) + fadeOut()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp).shadow(12.dp)
-                        )
-                    }
-                }
+            Box(modifier = Modifier.fillMaxWidth()) {
                 Board(
                     modifier = Modifier.blur(boardBlur).scale(boardScale, boardScale),
                     board = if (uiState.showSolution) uiState.solvedBoard else uiState.gameBoard,
@@ -371,6 +374,29 @@ private fun GameScreenContent(
                         ?.takeIf { uiState.advancedHintMode }
                         ?.let { it.helpCells + it.targetCell }
                 )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !uiState.gamePlaying && !uiState.endGame,
+                    modifier = Modifier.align(Alignment.Center),
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    Surface(
+                        onClick = { onEvent(GameUiEvent.TogglePause) },
+                        modifier = Modifier.size(64.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shadowElevation = 6.dp
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(R.string.action_continue),
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             AnimatedContent(uiState.advancedHintMode, label = "Advanced hint mode") { hintMode ->
@@ -496,6 +522,7 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
                 )
                 ToolbarItem(
                     painter = painterResource(R.drawable.ic_round_undo_24),
+                    contentDescription = stringResource(R.string.toolbar_undo_description),
                     onClick = { onEvent(GameUiEvent.ToolbarClicked(ToolBarItem.Undo)) },
                     onLongClick = { onEvent(GameUiEvent.SetUndoRedoMenuVisible(true)) }
                 )
@@ -504,6 +531,7 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
                 ToolbarItem(
                     modifier = Modifier.weight(1f),
                     painter = painterResource(R.drawable.ic_lightbulb_stars_24),
+                    contentDescription = stringResource(R.string.toolbar_hint_description),
                     onClick = { onEvent(GameUiEvent.ToolbarClicked(ToolBarItem.Hint)) }
                 )
             }
@@ -518,6 +546,7 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
                 )
                 ToolbarItem(
                     painter = painterResource(R.drawable.ic_round_edit_24),
+                    contentDescription = stringResource(R.string.toolbar_notes_description),
                     toggled = uiState.notesToggled,
                     onClick = { onEvent(GameUiEvent.ToolbarClicked(ToolBarItem.Note)) },
                     onLongClick = { onEvent(GameUiEvent.SetNotesMenuVisible(true)) }
@@ -526,6 +555,7 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
             ToolbarItem(
                 modifier = Modifier.weight(1f),
                 painter = painterResource(R.drawable.ic_eraser_24),
+                contentDescription = stringResource(R.string.toolbar_erase_description),
                 toggled = uiState.eraseButtonToggled,
                 onClick = { onEvent(GameUiEvent.ToolbarClicked(ToolBarItem.Remove)) },
                 onLongClick = { onEvent(GameUiEvent.ToggleEraseMode) }
@@ -534,6 +564,7 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
                 ToolbarItem(
                     modifier = Modifier.weight(1f),
                     painter = rememberVectorPainter(Icons.Rounded.AutoAwesome),
+                    contentDescription = stringResource(R.string.advanced_hint_title),
                     onClick = { onEvent(GameUiEvent.RequestAdvancedHint) }
                 )
             }
@@ -542,9 +573,36 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
 }
 
 @Composable
-fun TopBoardSection(text: String, modifier: Modifier = Modifier) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(text = text, modifier = Modifier.padding(horizontal = 4.dp))
+fun TopBoardSection(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    isError: Boolean = false,
+    muted: Boolean = false
+) {
+    val colors = MaterialTheme.colorScheme
+    val contentColor = if (isError) colors.onErrorContainer else colors.onSurfaceVariant
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = if (isError) colors.errorContainer else colors.surfaceContainerHigh,
+        contentColor = contentColor.copy(alpha = if (muted) 0.6f else 1f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

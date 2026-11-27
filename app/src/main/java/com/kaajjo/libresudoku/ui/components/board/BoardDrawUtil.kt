@@ -116,7 +116,7 @@ fun DrawScope.drawNumbers(
                     val textToDraw =
                         if (questions) "?" else board[i][j].value.toString(16).uppercase()
                     val textBounds = android.graphics.Rect()
-                    textPaint.getTextBounds(textToDraw, 0, 1, textBounds)
+                    paint.getTextBounds(textToDraw, 0, textToDraw.length, textBounds)
                     val textWidth = paint.measureText(textToDraw)
 
                     canvas.nativeCanvas.drawText(
@@ -139,8 +139,8 @@ fun DrawScope.drawBoardFrame(
 ) {
     drawRoundRect(
         color = thickLineColor,
-        topLeft = Offset.Zero,
-        size = Size(maxWidth, maxWidth),
+        topLeft = Offset(thickLineWidth / 2, thickLineWidth / 2),
+        size = Size(maxWidth - thickLineWidth, maxWidth - thickLineWidth),
         cornerRadius = cornerRadius,
         style = Stroke(width = thickLineWidth)
     )
