@@ -10,7 +10,7 @@ import java.time.Duration
 
 object DurationLongSerializer : KSerializer<Duration> {
     override val descriptor: SerialDescriptor
-        get() = PrimitiveSerialDescriptor("duration", PrimitiveKind.LONG)
+        get() = PrimitiveSerialDescriptor("com.kaajjo.libresudoku.JavaDurationSeconds", PrimitiveKind.LONG)
 
     override fun deserialize(decoder: Decoder): Duration {
         return Duration.ofSeconds(decoder.decodeLong())
