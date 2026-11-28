@@ -70,10 +70,10 @@ chmod 600 .env
 docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml run --rm libresudoku-migrate
 docker compose -f docker-compose.prod.yml up -d
-curl http://127.0.0.1:13008/health
+curl http://127.0.0.1:13017/health
 ```
 
-`HOST_PORT` defaults to 13008, container port is 3020, and
+`HOST_PORT` defaults to 13017, container port is 3020, and
 `LIBRESUDOKU_IMAGE_TAG` defaults to stable. Prefer a specific SHA tag for rollouts
 and rollback. A separate migration service must succeed before the API starts;
 the API uses `restart: unless-stopped`, a DB-backed health check and bounded logs.

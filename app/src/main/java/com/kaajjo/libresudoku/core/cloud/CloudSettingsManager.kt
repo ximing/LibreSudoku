@@ -116,7 +116,7 @@ class CloudSettingsManager internal constructor(private val store: DataStore<Pre
     }
 
     companion object {
-        const val DEFAULT_SERVER_URL = "http://222.128.65.91:13016"
+        const val DEFAULT_SERVER_URL = "http://222.128.65.91:13017"
         fun normalizeServerUrl(url: String): String {
             val parsed = url.trim().toHttpUrl()
             require(parsed.username.isEmpty() && parsed.password.isEmpty() && parsed.query == null && parsed.fragment == null) { "Use an HTTP(S) server address without credentials, query or fragment" }

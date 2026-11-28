@@ -23,7 +23,7 @@ services:
       PORT: '3020'
       AUTO_MIGRATE: 'false'
     ports:
-      - '${HOST_PORT:-13016}:3020'
+      - '${HOST_PORT:-13017}:3020'
     depends_on:
       libresudoku-migrate:
         condition: service_completed_successfully
