@@ -105,7 +105,7 @@ fun KeyboardItem(
     val localView = LocalView.current
     Box(
         modifier = modifier
-            .height(if (compact) 44.dp else 56.dp)
+            .height(if (compact) 48.dp else 56.dp)
             .graphicsLayer {
                 scaleX = keyScale
                 scaleY = keyScale
@@ -167,7 +167,7 @@ fun KeyboardItem(
                         color = if (selected) contentColor.copy(alpha = 0.8f)
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = if (compact) 10.sp else 11.sp,
-                        lineHeight = if (compact) 11.sp else 13.sp,
+                        lineHeight = if (compact) 14.sp else 13.sp,
                         maxLines = 1
                     )
                 }
