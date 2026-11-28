@@ -27,6 +27,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import java.security.MessageDigest
@@ -233,7 +235,7 @@ class CloudSyncRepository(
         require(snapshot.schemaVersion == 1 && snapshot.revision > 0) { "Unsupported cloud save version" }
         val payload = CloudJson.decodeFromJsonElement<CloudBackupPayload>(snapshot.payload ?: error("Cloud save has no payload")).canonical()
         validateBackup(payload)
-        require(snapshot.checksum == checksum(payload)) { "Cloud save checksum does not match" }
+        require(snapshot.checksum == checksum(payload) || snapshot.checksum == legacyChecksum(payload)) { "Cloud save checksum does not match" }
         return payload
     }
     private suspend fun completeSync(revision: Long) {
@@ -276,6 +278,23 @@ class CloudSyncRepository(
 
     companion object {
         fun sha256(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
-        fun checksum(payload: CloudBackupPayload): String = sha256(CloudJson.encodeToString(payload.canonical()))
+        /** JSONB may reorder every object, including nested technique-count maps. */
+        fun checksum(payload: CloudBackupPayload): String = sha256(canonicalJson(CloudJson.encodeToJsonElement(payload.canonical())).toString())
+
+        private fun canonicalJson(value: JsonElement): JsonElement = when (value) {
+            is JsonObject -> JsonObject(value.toSortedMap().mapValues { canonicalJson(it.value) })
+            is JsonArray -> JsonArray(value.map(::canonicalJson))
+            else -> value
+        }
+
+        /** Verify the original v1 generator's enum-ordered map without weakening integrity. */
+        private fun legacyChecksum(payload: CloudBackupPayload): String {
+            val original = payload.canonical().let { backup -> backup.copy(boards = backup.boards.map { board ->
+                board.copy(ratingMetadata = board.ratingMetadata?.let { metadata ->
+                    metadata.copy(techniqueCounts = metadata.techniqueCounts.toSortedMap(compareBy { it.ordinal }))
+                })
+            }) }
+            return sha256(CloudJson.encodeToString(original))
+        }
     }
 }

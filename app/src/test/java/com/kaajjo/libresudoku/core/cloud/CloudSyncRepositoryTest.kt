@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.encodeToJsonElement
 import org.junit.After
 import org.junit.Assert.*
@@ -256,5 +257,27 @@ class CloudSyncRepositoryTest {
         val a=empty.copy(boards=listOf(board,board.copy(uid=2)),dailyCompletedDates=linkedSetOf("2026-11-28","2026-11-27"))
         val b=a.copy(boards=a.boards.reversed(),dailyCompletedDates=a.dailyCompletedDates.reversed().toSet())
         assertEquals(CloudSyncRepository.checksum(a),CloudSyncRepository.checksum(b))
+    }
+    @Test fun jsonbReorderedNestedTechniqueMapsHaveTheSameChecksumAndRestore() = runTest {
+        signIn()
+        val counts=com.kaajjo.libresudoku.core.generator.rating.Technique.entries.associateWith { it.ordinal }
+        val metadata=com.kaajjo.libresudoku.core.qqwing.models.RatingMetadata("v1",com.kaajjo.libresudoku.core.generator.rating.LogicTier.SINGLES,counts)
+        val original=populated.copy(boards=listOf(board.copy(ratingMetadata=metadata)))
+        val reordered=original.copy(boards=listOf(board.copy(ratingMetadata=metadata.copy(techniqueCounts=counts.toList().reversed().toMap()))))
+        assertEquals(CloudSyncRepository.checksum(original),CloudSyncRepository.checksum(reordered))
+        coEvery { api.getSnapshot(any(),any()) } returns snapshot(reordered).copy(checksum=CloudSyncRepository.checksum(original))
+        assertTrue(repository().syncNow(SyncStrategy.FORCE_PULL) is SyncOutcome.Synced)
+    }
+    @Test fun originalV1ChecksumStillVerifiesAfterJsonbReordersTechniqueMaps() = runTest {
+        signIn()
+        val counts=com.kaajjo.libresudoku.core.generator.rating.Technique.entries.associateWith { it.ordinal }
+        val metadata=com.kaajjo.libresudoku.core.qqwing.models.RatingMetadata("v1",com.kaajjo.libresudoku.core.generator.rating.LogicTier.SINGLES,counts)
+        val original=populated.copy(boards=listOf(board.copy(ratingMetadata=metadata)))
+        val legacyHash=CloudSyncRepository.sha256(CloudJson.encodeToString(original.canonical()))
+        val reordered=original.copy(boards=listOf(board.copy(ratingMetadata=metadata.copy(techniqueCounts=counts.toList().reversed().toMap()))))
+        coEvery { api.getSnapshot(any(),any()) } returns snapshot(reordered).copy(checksum=legacyHash)
+        assertTrue(repository().syncNow(SyncStrategy.FORCE_PULL) is SyncOutcome.Synced)
+        coEvery { api.getSnapshot(any(),any()) } returns snapshot(reordered.copy(boards=listOf(board.copy(ratingMetadata=metadata.copy(techniqueCounts=counts.mapValues { it.value+1 }))))).copy(checksum=legacyHash)
+        assertTrue(repository().syncNow(SyncStrategy.FORCE_PULL) is SyncOutcome.Error)
     }
 }
