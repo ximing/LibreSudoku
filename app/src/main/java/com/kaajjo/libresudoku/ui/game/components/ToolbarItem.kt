@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -67,6 +68,7 @@ fun ToolbarItem(
     label: String? = null,
     hasSubmenu: Boolean = false
 ) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.2f
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val capOffset by animateDpAsState(
@@ -91,7 +93,7 @@ fun ToolbarItem(
             .heightIn(min = 60.dp)
             .shadow(if (toggled) 4.dp else 2.dp, shape, ambientColor = containerColor, spotColor = containerColor)
             .clip(shape)
-            .background(containerColor.darken(0.22f))
+            .background(if (dark) MaterialTheme.colorScheme.surfaceContainerLowest else containerColor.darken(0.22f))
             .semantics { selected = toggled }
             .combinedClickable(
                 interactionSource = interactions,
@@ -109,6 +111,7 @@ fun ToolbarItem(
             border = BorderStroke(
                 if (toggled) 1.5.dp else 1.dp,
                 if (toggled) MaterialTheme.colorScheme.primary
+                else if (dark) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                 else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
             )
         ) {

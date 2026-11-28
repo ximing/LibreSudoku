@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.kaajjo.libresudoku.core.Cell
 import com.kaajjo.libresudoku.core.Note
 import com.kaajjo.libresudoku.core.PreferencesConstants
+import com.kaajjo.libresudoku.core.audio.GameSoundEffect
+import com.kaajjo.libresudoku.core.qqwing.GameType
 import com.kaajjo.libresudoku.core.qqwing.QQWingController
 import com.kaajjo.libresudoku.core.qqwing.advanced_hint.AdvancedHint
 import com.kaajjo.libresudoku.core.utils.GameState
@@ -31,6 +33,13 @@ import com.kaajjo.libresudoku.ui.game.models.GameUiEvent
 import com.kaajjo.libresudoku.ui.game.models.GameUiSideEffect
 import com.kaajjo.libresudoku.ui.game.models.GameUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.ZonedDateTime
+import javax.inject.Inject
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
+import kotlin.time.toKotlinDuration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -48,13 +57,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.ZonedDateTime
-import javax.inject.Inject
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.toJavaDuration
-import kotlin.time.toKotlinDuration
 
 @HiltViewModel
 class GameViewModel @Inject constructor(
@@ -132,7 +134,8 @@ class GameViewModel @Inject constructor(
                 appSettingsManager.resetTimerEnabled.setting { copy(resetTimerOnRestart = it) },
                 appSettingsManager.hintsDisabled.setting { copy(disableHints = it) },
                 appSettingsManager.inputMethod.setting { copy(inputMethod = it) },
-                appSettingsManager.advancedHintEnabled.setting { copy(advancedHintEnabled = it) }
+                appSettingsManager.advancedHintEnabled.setting { copy(advancedHintEnabled = it) },
+                appSettingsManager.soundEffectsEnabled.setting { copy(soundEffectsEnabled = it) }
             ) { mutations ->
                 mutations.fold(GameSettings()) { settings, mutate -> mutate(settings) }
             }.collect { settings ->
@@ -188,7 +191,7 @@ class GameViewModel @Inject constructor(
             GameUiEvent.ExportBoard -> exportBoard()
         }
 
-        onGameStateChanged(previous)
+        onGameStateChanged(previous, event)
     }
 
     private fun canHandleEvent(event: GameUiEvent): Boolean = when (event) {
@@ -308,7 +311,7 @@ class GameViewModel @Inject constructor(
         produceSideEffect(GameUiSideEffect.CopyBoard(board))
     }
 
-    private fun onGameStateChanged(previous: GameUiState) {
+    private fun onGameStateChanged(previous: GameUiState, event: GameUiEvent) {
         if (previous.gameBoard != state.gameBoard || previous.notes != state.notes) {
             cancelAdvancedHint()
             when {
@@ -319,6 +322,66 @@ class GameViewModel @Inject constructor(
                 else -> queueSave()
             }
         }
+        emitMoveFeedback(previous, event)
+    }
+
+    /** Route a single player action, rather than re-playing feedback on loads or preference changes. */
+    private fun emitMoveFeedback(previous: GameUiState, event: GameUiEvent) {
+        val current = state
+        if (previous.isLoading || previous.loadError || previous.endGame || event == GameUiEvent.ConfirmRestart) return
+        val changedCells = current.gameBoard.flatten().filter { cell ->
+            previous.gameBoard.getOrNull(cell.row)?.getOrNull(cell.col)?.value != cell.value
+        }
+        val notesChanged = previous.notes != current.notes
+        val victory = !previous.endGame && current.endGame && !current.giveUp
+        if (victory) {
+            playSound(GameSoundEffect.VICTORY)
+            produceSideEffect(GameUiSideEffect.CelebrationHaptic)
+        }
+        val historyMove = event is GameUiEvent.ToolbarClicked &&
+            event.item in listOf(ToolBarItem.Undo, ToolBarItem.Redo)
+        if (historyMove) {
+            if (!victory && (changedCells.isNotEmpty() || notesChanged)) playSound(GameSoundEffect.ERASE)
+            return
+        }
+        val mistaken = changedCells.firstOrNull { it.value != 0 && it.error }
+            ?: current.gameBoard.flatten().firstOrNull { cell ->
+                current.mistakesMade > previous.mistakesMade && cell.value != 0 && cell.error &&
+                    previous.gameBoard[cell.row][cell.col].error.not()
+            }
+        if (mistaken != null) {
+            val lostHeart = if (current.settings.mistakesLimit && current.mistakesCount > previous.mistakesCount) {
+                (PreferencesConstants.MISTAKES_LIMIT - current.mistakesCount).coerceAtLeast(0)
+            } else null
+            produceSideEffect(GameUiSideEffect.CellMistakeShake(mistaken.row, mistaken.col, lostHeart))
+            produceSideEffect(GameUiSideEffect.ErrorHaptic)
+            playSound(GameSoundEffect.MISTAKE)
+            return
+        }
+        val placed = changedCells.firstOrNull { it.value != 0 && !it.error }
+        if (placed != null) {
+            produceSideEffect(GameUiSideEffect.CellPlacedPop(placed.row, placed.col))
+            if (victory) return
+            val completed = newlyCompletedUnitCells(
+                previous.gameBoard, current.gameBoard, current.gameType, placed.row, placed.col
+            )
+            if (completed.isNotEmpty()) {
+                produceSideEffect(GameUiSideEffect.UnitsCompletedWave(completed, placed.row, placed.col))
+                produceSideEffect(GameUiSideEffect.CelebrationHaptic)
+                playSound(GameSoundEffect.UNIT_COMPLETE)
+            } else playSound(GameSoundEffect.PLACE)
+            return
+        }
+        if (changedCells.any { it.value == 0 }) {
+            playSound(GameSoundEffect.ERASE)
+        } else if (notesChanged) {
+            val manualDraft = event is GameUiEvent.NumberTapped || event is GameUiEvent.CellTapped
+            playSound(if (manualDraft || current.notes.size > previous.notes.size) GameSoundEffect.DRAFT else GameSoundEffect.ERASE)
+        }
+    }
+
+    private fun playSound(effect: GameSoundEffect) {
+        if (state.settings.soundEffectsEnabled) produceSideEffect(GameUiSideEffect.PlaySound(effect))
     }
 
     private fun loadGame() {
@@ -653,6 +716,8 @@ class GameViewModel @Inject constructor(
                     date = now, time = request.duration.toJavaDuration()
                 )
             )
+            val daily = appSettingsManager.dailyChallengeEntry.first()
+            if (daily?.second == request.board.uid) appSettingsManager.markDailyCompleted(daily.first)
         }
     }
 
@@ -713,3 +778,30 @@ private fun List<List<Cell>>.copyCells() = map { row -> row.map { it.copy() } }
 
 private fun <T> Flow<T>.setting(mutation: GameSettings.(T) -> GameSettings): Flow<(GameSettings) -> GameSettings> =
     map { value -> { settings -> settings.mutation(value) } }
+
+/** Newly completed, valid row/column/sub-box cells in stable order, without overlapping duplicates. */
+internal fun newlyCompletedUnitCells(
+    previous: List<List<Cell>>,
+    current: List<List<Cell>>,
+    type: GameType,
+    row: Int,
+    col: Int
+): List<Pair<Int, Int>> {
+    val size = type.size
+    if (current.size != size || previous.size != size || row !in 0 until size || col !in 0 until size ||
+        current.any { it.size != size } || previous.any { it.size != size }) return emptyList()
+    val boxRow = row / type.sectionHeight * type.sectionHeight
+    val boxCol = col / type.sectionWidth * type.sectionWidth
+    val units = listOf(
+        (0 until size).map { row to it },
+        (0 until size).map { it to col },
+        (boxRow until boxRow + type.sectionHeight).flatMap { r ->
+            (boxCol until boxCol + type.sectionWidth).map { c -> r to c }
+        }
+    )
+    fun complete(board: List<List<Cell>>, cells: List<Pair<Int, Int>>): Boolean {
+        val values = cells.map { (r, c) -> board[r][c] }
+        return values.all { !it.error && it.value in 1..size } && values.map { it.value }.toSet().size == size
+    }
+    return units.filter { complete(current, it) && !complete(previous, it) }.flatten().distinct()
+}

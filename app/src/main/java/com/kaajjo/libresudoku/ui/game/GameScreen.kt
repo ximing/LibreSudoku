@@ -8,8 +8,12 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,6 +57,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -62,10 +67,12 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -88,6 +95,7 @@ import androidx.lifecycle.flowWithLifecycle
 import com.kaajjo.libresudoku.R
 import com.kaajjo.libresudoku.core.Cell
 import com.kaajjo.libresudoku.core.PreferencesConstants
+import com.kaajjo.libresudoku.core.audio.GameSoundManager
 import com.kaajjo.libresudoku.core.qqwing.GameType
 import com.kaajjo.libresudoku.core.qqwing.advanced_hint.AdvancedHintData
 import com.kaajjo.libresudoku.core.utils.SudokuUtils
@@ -115,6 +123,30 @@ import com.kaajjo.libresudoku.ui.theme.tabularNumbers
 import com.kaajjo.libresudoku.ui.util.ReverseArrangement
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface GameSoundEntryPoint {
+    fun soundManager(): GameSoundManager
+}
+
+private class GameFeedbackState {
+    var popCell by mutableStateOf<Pair<Int, Int>?>(null)
+    val popScale = Animatable(1f)
+    var shakeCell by mutableStateOf<Pair<Int, Int>?>(null)
+    var lostHeartIndex by mutableStateOf<Int?>(null)
+    val shakeProgress = Animatable(1f)
+    var wave by mutableStateOf<GameUiSideEffect.UnitsCompletedWave?>(null)
+    val waveProgress = Animatable(1f)
+}
 
 @Destination(
     style = AnimatedNavigation::class,
@@ -131,12 +163,60 @@ fun GameScreen(
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     var restartButtonAngle by remember { mutableFloatStateOf(0f) }
+    val feedback = remember { GameFeedbackState() }
+    val soundManager = remember(context.applicationContext) {
+        EntryPointAccessors.fromApplication(context.applicationContext, GameSoundEntryPoint::class.java).soundManager()
+    }
 
     LaunchedEffect(viewModel, lifecycleOwner, navigator, clipboardManager, context, localView) {
+        var popJob: Job? = null
+        var shakeJob: Job? = null
+        var waveJob: Job? = null
         viewModel.effect
             .flowWithLifecycle(lifecycleOwner.lifecycle, Lifecycle.State.STARTED)
             .collect { effect ->
                 when (effect) {
+                    is GameUiSideEffect.PlaySound -> soundManager.play(effect.effect)
+                    is GameUiSideEffect.CellPlacedPop -> {
+                        popJob?.cancel()
+                        popJob = launch {
+                            feedback.popCell = effect.row to effect.col
+                            feedback.popScale.snapTo(0.72f)
+                            feedback.popScale.animateTo(1f, keyframes {
+                                durationMillis = 160
+                                0.72f at 0 using FastOutSlowInEasing
+                                1.12f at 80 using FastOutSlowInEasing
+                                1f at 160
+                            })
+                            feedback.popCell = null
+                        }
+                    }
+                    is GameUiSideEffect.CellMistakeShake -> {
+                        shakeJob?.cancel()
+                        shakeJob = launch {
+                            feedback.shakeCell = effect.row to effect.col
+                            feedback.lostHeartIndex = effect.lostHeartIndex
+                            feedback.shakeProgress.snapTo(0f)
+                            feedback.shakeProgress.animateTo(1f, tween(240, easing = LinearEasing))
+                            feedback.shakeCell = null
+                            feedback.lostHeartIndex = null
+                        }
+                    }
+                    is GameUiSideEffect.UnitsCompletedWave -> {
+                        waveJob?.cancel()
+                        waveJob = launch {
+                            feedback.wave = effect
+                            feedback.waveProgress.snapTo(0f)
+                            feedback.waveProgress.animateTo(1f, tween(520, easing = LinearEasing))
+                            feedback.wave = null
+                        }
+                    }
+                    GameUiSideEffect.CelebrationHaptic -> localView.performHapticFeedback(
+                        if (SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+                    )
+                    GameUiSideEffect.ErrorHaptic -> localView.performHapticFeedback(
+                        if (SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+                    )
                     GameUiSideEffect.NavigateBack -> navigator.popBackStack()
                     GameUiSideEffect.OpenSettings -> navigator.navigate(
                         SettingsCategoriesScreenDestination(launchedFromGame = true)
@@ -157,7 +237,16 @@ fun GameScreen(
                     GameUiSideEffect.HapticFeedback -> {
                         localView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     }
-                    GameUiSideEffect.GameRestarted -> restartButtonAngle -= 360f
+                    GameUiSideEffect.GameRestarted -> {
+                        popJob?.cancel()
+                        shakeJob?.cancel()
+                        waveJob?.cancel()
+                        feedback.popCell = null
+                        feedback.shakeCell = null
+                        feedback.lostHeartIndex = null
+                        feedback.wave = null
+                        restartButtonAngle -= 360f
+                    }
                     GameUiSideEffect.SaveFailed -> Toast.makeText(
                         context,
                         R.string.game_save_error,
@@ -189,7 +278,8 @@ fun GameScreen(
     GameScreenContent(
         uiState = uiState,
         onEvent = viewModel::sendEvent,
-        restartButtonAngle = restartButtonAngle
+        restartButtonAngle = restartButtonAngle,
+        feedback = feedback
     )
 }
 
@@ -198,7 +288,8 @@ fun GameScreen(
 private fun GameScreenContent(
     uiState: GameUiState,
     onEvent: (GameUiEvent) -> Unit,
-    restartButtonAngle: Float
+    restartButtonAngle: Float,
+    feedback: GameFeedbackState
 ) {
     val settings = uiState.settings
     val sudokuUtils = remember { SudokuUtils() }
@@ -281,7 +372,7 @@ private fun GameScreenContent(
                                             if (uiState.gamePlaying) R.drawable.ic_round_pause_24
                                             else R.drawable.ic_round_play_24
                                         ),
-                                        contentDescription = null
+                                        contentDescription = if (uiState.gamePlaying) "Pause" else stringResource(R.string.action_continue)
                                     )
                                 }
                             }
@@ -290,7 +381,7 @@ private fun GameScreenContent(
                                     Icon(
                                         modifier = Modifier.rotate(restartButtonAnimation),
                                         painter = painterResource(R.drawable.ic_round_replay_24),
-                                        contentDescription = null
+                                        contentDescription = stringResource(R.string.action_reset_game)
                                     )
                                 }
                             }
@@ -299,7 +390,7 @@ private fun GameScreenContent(
                                     IconButton(onClick = {
                                         onEvent(GameUiEvent.SetMenuVisible(!uiState.showMenu))
                                     }, modifier = Modifier.size(40.dp)) {
-                                        Icon(Icons.Default.MoreVert, contentDescription = null)
+                                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.nav_bar_more))
                                     }
                                     GameMenu(
                                         expanded = uiState.showMenu,
@@ -370,7 +461,7 @@ private fun GameScreenContent(
                         }
                     }
                     if (settings.mistakesLimit && settings.mistakesMethod != 0) {
-                        GameLifeHearts(uiState.mistakesCount)
+                        GameLifeHearts(uiState.mistakesCount, feedback.lostHeartIndex, feedback.shakeProgress.value)
                     }
                     if (settings.timerEnabled || uiState.endGame) {
                         TopBoardSection(
@@ -415,6 +506,19 @@ private fun GameScreenContent(
                         zoomable = uiState.gameType == GameType.Default12x12 || uiState.gameType == GameType.Killer12x12,
                         crossHighlight = settings.crossHighlight,
                         cages = uiState.cages,
+                        popCell = feedback.popCell,
+                        popScale = feedback.popScale.value,
+                        shakeCell = feedback.shakeCell,
+                        shakeOffsetPx = dampedShake(feedback.shakeProgress.value) * with(LocalDensity.current) { 7.dp.toPx() },
+                        waveCells = feedback.wave?.let { wave ->
+                            val farthest = wave.cells.maxOfOrNull { (r, c) -> abs(r - wave.originRow) + abs(c - wave.originCol) } ?: 1
+                            wave.cells.associateWith { (r, c) ->
+                                val distance = abs(r - wave.originRow) + abs(c - wave.originCol)
+                                val delay = distance.toFloat() / farthest.coerceAtLeast(1) * 0.6f
+                                val phase = ((feedback.waveProgress.value - delay) / 0.4f).coerceIn(0f, 1f)
+                                sin(phase * Math.PI).toFloat().coerceAtLeast(0f)
+                            }
+                        } ?: emptyMap(),
                         cellsToHighlight = uiState.advancedHintData
                             ?.takeIf { uiState.advancedHintMode }
                             ?.let { it.helpCells + it.targetCell }
@@ -639,7 +743,8 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
 }
 
 @Composable
-private fun GameLifeHearts(mistakes: Int) {
+private fun GameLifeHearts(mistakes: Int, lostHeartIndex: Int? = null, shakeFraction: Float = 1f) {
+    val shakePx = with(LocalDensity.current) { 7.dp.toPx() } * dampedShake(shakeFraction)
     val description = stringResource(
         R.string.mistakes_number_out_of,
         mistakes,
@@ -659,26 +764,36 @@ private fun GameLifeHearts(mistakes: Int) {
                 Icon(
                     imageVector = if (remaining) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = null,
-                    tint = if (remaining) MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+                    tint = if (remaining || life == lostHeartIndex) MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(16.dp).graphicsLayer {
+                        val active = life == lostHeartIndex
+                        translationX = if (active) shakePx else 0f
+                        val pulse = if (active) 1f + 0.22f * sin(shakeFraction * Math.PI).toFloat() else 1f
+                        scaleX = pulse
+                        scaleY = pulse
+                    }
                 )
             }
         }
     }
 }
 
+private fun dampedShake(progress: Float): Float =
+    sin(progress * Math.PI * 6).toFloat() * (1f - progress)
+
 @Composable
 private fun ActiveGameModes(notesMode: Boolean, eraseMode: Boolean) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (notesMode) {
-            GameModePill(label = stringResource(R.string.toolbar_notes), erase = false)
+            GameModePill(label = stringResource(R.string.toolbar_notes_banner_hint), erase = false)
         }
         if (eraseMode) {
-            GameModePill(label = stringResource(R.string.toolbar_erase), erase = true)
+            GameModePill(label = stringResource(R.string.toolbar_erase_banner_hint), erase = true)
         }
     }
 }

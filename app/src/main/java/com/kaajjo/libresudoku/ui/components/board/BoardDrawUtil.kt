@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -13,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.unit.dp
 import com.kaajjo.libresudoku.core.Cell
 import com.kaajjo.libresudoku.core.Note
 import kotlin.math.floor
@@ -102,7 +104,11 @@ fun DrawScope.drawNumbers(
     lockedTextPaint: Paint,
     textPaint: Paint,
     questions: Boolean,
-    cellSize: Float
+    cellSize: Float,
+    popCell: Pair<Int, Int>? = null,
+    popScale: Float = 1f,
+    shakeCell: Pair<Int, Int>? = null,
+    shakeOffsetPx: Float = 0f
 ) {
     drawIntoCanvas { canvas ->
         for (i in 0 until size) {
@@ -120,12 +126,19 @@ fun DrawScope.drawNumbers(
                     paint.getTextBounds(textToDraw, 0, textToDraw.length, textBounds)
                     val textWidth = paint.measureText(textToDraw)
 
-                    canvas.nativeCanvas.drawText(
+                    val native = canvas.nativeCanvas
+                    val checkpoint = native.save()
+                    if (shakeCell == (i to j)) native.translate(shakeOffsetPx, 0f)
+                    if (popCell == (i to j)) {
+                        native.scale(popScale, popScale, (j + 0.5f) * cellSize, (i + 0.5f) * cellSize)
+                    }
+                    native.drawText(
                         textToDraw,
                         board[i][j].col * cellSize + (cellSize - textWidth) / 2f,
                         board[i][j].row * cellSize + (cellSize + textBounds.height()) / 2f,
                         paint
                     )
+                    native.restoreToCount(checkpoint)
                 }
             }
         }
@@ -217,5 +230,41 @@ fun DrawScope.drawAlternatingBoxes(
                 }
             }
         }
+    }
+}
+
+/** Radiance sits below grid strokes and glyphs so the completion wave never obscures digits. */
+fun DrawScope.drawCompletionShimmer(
+    position: Pair<Int, Int>,
+    cellSize: Float,
+    color: Color,
+    intensity: Float,
+    cornerRadius: CornerRadius,
+    gameSize: Int
+) {
+    val (row, col) = position
+    val origin = Offset(col * cellSize, row * cellSize)
+    val rect = Rect(origin, Size(cellSize, cellSize))
+    val outline = Path().apply {
+        addRoundRect(roundRectForCell(row, col, gameSize, rect, cornerRadius))
+    }
+    clipPath(outline) {
+        drawRect(
+            brush = Brush.radialGradient(
+                listOf(color.copy(alpha = intensity * 0.34f), color.copy(alpha = intensity * 0.08f)),
+                center = rect.center,
+                radius = cellSize * 0.75f
+            ),
+            topLeft = origin,
+            size = rect.size
+        )
+        val inset = 2.dp.toPx()
+        drawRoundRect(
+            color = color.copy(alpha = intensity * 0.55f),
+            topLeft = origin + Offset(inset, inset),
+            size = Size(cellSize - inset * 2, cellSize - inset * 2),
+            cornerRadius = CornerRadius(4.dp.toPx()),
+            style = Stroke(0.8.dp.toPx())
+        )
     }
 }

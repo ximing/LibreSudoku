@@ -1,10 +1,23 @@
 package com.kaajjo.libresudoku.ui.game.models
 
+import com.kaajjo.libresudoku.core.audio.GameSoundEffect
+
 /**
  * One-time effects for the Game screen.
  * Platform actions are performed by the screen rather than the ViewModel.
  */
 sealed interface GameUiSideEffect {
+    data class PlaySound(val effect: GameSoundEffect) : GameUiSideEffect
+    data class CellPlacedPop(val row: Int, val col: Int) : GameUiSideEffect
+    data class CellMistakeShake(val row: Int, val col: Int, val lostHeartIndex: Int?) : GameUiSideEffect
+    data class UnitsCompletedWave(
+        val cells: List<Pair<Int, Int>>,
+        val originRow: Int,
+        val originCol: Int
+    ) : GameUiSideEffect
+    data object CelebrationHaptic : GameUiSideEffect
+    data object ErrorHaptic : GameUiSideEffect
+
 
     /**
      * Navigates back from the Game screen.

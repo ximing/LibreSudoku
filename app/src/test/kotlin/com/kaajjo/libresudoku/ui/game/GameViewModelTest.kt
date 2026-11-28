@@ -412,7 +412,7 @@ class GameViewModelTest {
         viewModel.sendEvent(GameUiEvent.CellTapped(0, 0))
         viewModel.sendEvent(GameUiEvent.NumberTapped(3))
         runCurrent()
-        assertEquals(listOf(GameUiSideEffect.SaveFailed), effects)
+        assertEquals(listOf(GameUiSideEffect.SaveFailed), effects.filterIsInstance<GameUiSideEffect.SaveFailed>())
 
         viewModel.sendEvent(GameUiEvent.NumberTapped(5))
         runCurrent()
@@ -538,6 +538,8 @@ class GameViewModelTest {
     ).also(viewModels::add)
 
     private fun stubSettings(settings: GameSettings) {
+        every { appSettings.soundEffectsEnabled } returns flowOf(settings.soundEffectsEnabled)
+        every { appSettings.dailyChallengeEntry } returns flowOf(null)
         every { appSettings.firstGame } returns flowOf(settings.firstGame)
         every { appSettings.fontSize } returns flowOf(settings.fontSize)
         every { appSettings.keepScreenOn } returns flowOf(settings.keepScreenOn)

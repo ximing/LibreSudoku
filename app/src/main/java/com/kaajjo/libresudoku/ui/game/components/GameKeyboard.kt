@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.semantics.selected
@@ -63,6 +64,7 @@ fun KeyboardItem(
     hide: Boolean = false,
     notesMode: Boolean = false
 ) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.2f
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressOffset by animateDpAsState(
@@ -75,6 +77,7 @@ fun KeyboardItem(
         targetValue = when {
             selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
             notesMode -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
+            dark -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
         },
         label = "Pencil key rim"
@@ -108,7 +111,10 @@ fun KeyboardItem(
             }
             .shadow(if (hide) 0.dp else 2.dp, RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
-            .background(containerColor.darken(0.22f).copy(alpha = lipAlpha))
+            .background(
+                (if (dark) MaterialTheme.colorScheme.surfaceContainerLowest else containerColor.darken(0.22f))
+                    .copy(alpha = lipAlpha)
+            )
             .semantics {
                 this.selected = selected
                 if (hide) invisibleToUser()

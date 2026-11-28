@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,6 +76,11 @@ import kotlin.math.sqrt
  * @param boardColors colors of the board (see [BoardColors])
  * @param crossHighlight highlight some boxes on the board
  * @param cages a list of [Cage] for killer sudoku
+ * @param popCell placed digit to scale around its cell center
+ * @param popScale current placement animation scale
+ * @param shakeCell erroneous cell to shake horizontally
+ * @param shakeOffsetPx current error animation translation in pixels
+ * @param waveCells completed-unit coordinates and their current shimmer intensity
  */
 @Composable
 fun Board(
@@ -109,12 +115,19 @@ fun Board(
     zoomable: Boolean = false,
     boardColors: SudokuBoardColors = LocalBoardColors.current,
     crossHighlight: Boolean = false,
-    cages: List<Cage> = emptyList()
+    cages: List<Cage> = emptyList(),
+    popCell: Pair<Int, Int>? = null,
+    popScale: Float = 1f,
+    shakeCell: Pair<Int, Int>? = null,
+    shakeOffsetPx: Float = 0f,
+    waveCells: Map<Pair<Int, Int>, Float> = emptyMap()
 ) {
+    val darkBoard = MaterialTheme.colorScheme.background.luminance() < 0.2f
+    val waveColor = MaterialTheme.colorScheme.primary
     Surface(
         modifier = modifier.fillMaxWidth().aspectRatio(1f),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        color = if (darkBoard) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
         shadowElevation = 6.dp
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(6.dp)) {
@@ -259,7 +272,7 @@ fun Board(
                         sectionWidth = getSectionWidthForSize(size),
                         sectionHeight = getSectionHeightForSize(size),
                         cellSize = cellSize,
-                        color = highlightColor.copy(alpha = 0.04f),
+                        color = highlightColor.copy(alpha = if (darkBoard) 0.055f else 0.04f),
                         cornerRadius = cornerRadius
                     )
                 }
@@ -329,7 +342,10 @@ fun Board(
                             row = cell.row,
                             col = cell.col,
                             gameSize = size,
-                            rect = Rect(Offset(cell.col * cellSize, cell.row * cellSize), Size(cellSize, cellSize)),
+                            rect = Rect(
+                                Offset(cell.col * cellSize + if (shakeCell == (cell.row to cell.col)) shakeOffsetPx else 0f, cell.row * cellSize),
+                                Size(cellSize, cellSize)
+                            ),
                             color = errorColor.copy(alpha = 0.14f),
                             cornerRadius = cornerRadius
                         )
@@ -344,6 +360,12 @@ fun Board(
                         color = highlightColor.copy(alpha = 0.28f),
                         cornerRadius = cornerRadius
                     )
+                }
+
+                waveCells.forEach { (position, intensity) ->
+                    if (position.first in 0 until size && position.second in 0 until size && intensity > 0f) {
+                        drawCompletionShimmer(position, cellSize, waveColor, intensity.coerceIn(0f, 1f), cornerRadius, size)
+                    }
                 }
 
                 drawBoardFrame(
@@ -394,7 +416,11 @@ fun Board(
                     lockedTextPaint = lockedTextPaint,
                     textPaint = textPaint,
                     questions = questions,
-                    cellSize = cellSize
+                    cellSize = cellSize,
+                    popCell = popCell,
+                    popScale = popScale,
+                    shakeCell = shakeCell,
+                    shakeOffsetPx = shakeOffsetPx
                 )
 
                 if (!notes.isNullOrEmpty() && !questions && renderNotes) {
