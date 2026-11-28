@@ -2,6 +2,7 @@ package com.kaajjo.libresudoku.di
 
 import android.app.Application
 import android.content.Context
+import com.kaajjo.libresudoku.core.audio.GameSoundManager
 import com.kaajjo.libresudoku.data.database.AppDatabase
 import com.kaajjo.libresudoku.data.database.dao.BoardDao
 import com.kaajjo.libresudoku.data.database.dao.FolderDao
@@ -29,6 +30,10 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 class AppModule {
+
+    @Provides
+    @Singleton
+    fun provideGameSoundManager(@ApplicationContext context: Context) = GameSoundManager(context)
 
     @Provides
     @Singleton

@@ -237,29 +237,31 @@ fun SettingsScaffoldLazyColumn(
 ) {
     val scrollBehavior = rememberTopAppBarScrollBehavior()
 
-    Scaffold(
-        modifier = Modifier
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        snackbarHost = {
-            snackbarHostState?.let {
-                SnackbarHost(it)
+    GameBackdrop(showGridWatermark = false) {
+        Scaffold(
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            containerColor = Color.Transparent,
+            snackbarHost = {
+                snackbarHostState?.let { SnackbarHost(it) }
+            },
+            topBar = {
+                CollapsingTopAppBar(
+                    collapsingTitle = CollapsingTitle.medium(titleText = titleText),
+                    navigationIcon = {
+                        IconButton(onClick = { navigator.popBackStack() }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_round_arrow_back_24),
+                                contentDescription = null
+                            )
+                        }
+                    },
+                    scrollBehavior = scrollBehavior,
+                    surfaceColor = Color.Transparent,
+                    elevatedColor = MaterialTheme.colorScheme.surfaceContainer
+                )
             }
-        },
-        topBar = {
-            CollapsingTopAppBar(
-                collapsingTitle = CollapsingTitle.medium(titleText = titleText),
-                navigationIcon = {
-                    IconButton(onClick = { navigator.popBackStack() }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_round_arrow_back_24),
-                            contentDescription = null
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior
-            )
+        ) { paddingValues ->
+            content(paddingValues)
         }
-    ) { paddingValues ->
-        content(paddingValues)
     }
 }

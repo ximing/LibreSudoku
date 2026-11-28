@@ -67,7 +67,16 @@
     <string name="action_start">开始</string>
     <string name="toolbar_undo">撤销</string>
     <string name="toolbar_hint">提示</string>
-    <string name="toolbar_notes">笔记</string>
+    <string name="toolbar_notes">草稿</string>
+    <string name="toolbar_notes_banner_hint">草稿模式 · 标记格子可能的数字</string>
+    <string name="toolbar_erase_banner_hint">擦除模式 · 点击格子清除内容</string>
+    <string name="pref_sound_effects">游戏音效</string>
+    <string name="pref_sound_effects_summ">落子、草稿、完成宫格与通关时播放轻柔音效</string>
+    <string name="daily_challenge_title">每日挑战</string>
+    <string name="daily_challenge_play">开始挑战</string>
+    <string name="daily_challenge_continue">继续挑战</string>
+    <string name="daily_challenge_completed">今日已通关</string>
+    <string name="daily_challenge_streak">连续 %1$d 天</string>
     <string name="toolbar_erase">擦除</string>
     <string name="toolbar_smart_hint">智推</string>
     <string name="toolbar_undo_description">撤销</string>

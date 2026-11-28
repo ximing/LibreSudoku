@@ -41,8 +41,10 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +72,8 @@ import androidx.compose.ui.unit.dp
 import com.kaajjo.libresudoku.core.Cell
 import com.kaajjo.libresudoku.core.qqwing.GameDifficulty
 
+private val LocalGameBackdropActive = staticCompositionLocalOf { false }
+
 /** Palette-driven atmosphere; the lower canvas remains the theme's unmodified background. */
 @Composable
 fun GameBackdrop(
@@ -78,18 +82,27 @@ fun GameBackdrop(
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val dark = colors.background.luminance() < 0.5f
-    val glow = colors.primaryContainer.copy(alpha = if (dark) 0.18f else 0.28f)
-    val watermark = colors.onSurface.copy(alpha = if (dark) 0.06f else 0.045f)
-    Box(modifier = modifier.fillMaxSize().background(colors.background)) {
+    val dark = colors.background.luminance() < 0.2f
+    val glow = colors.primaryContainer.copy(alpha = if (dark) 0.22f else 0.28f)
+    val watermark = colors.onSurface.copy(alpha = if (dark) 0.055f else 0.045f)
+    val accent = if (dark) colors.primary.copy(alpha = 0.08f) else watermark
+    // A screen inside the app shell inherits its full-height ambient layer. Restarting
+    // that gradient below a top app bar would create a visible horizontal tonal seam.
+    val inheritsBackdrop = LocalGameBackdropActive.current
+    Box(
+        modifier = modifier.fillMaxSize()
+            .then(if (inheritsBackdrop) Modifier else Modifier.background(colors.background))
+    ) {
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(glow, glow.copy(alpha = 0f)),
-                    center = Offset(size.width * 0.3f, 0f),
-                    radius = minOf(size.width * 0.95f, 400.dp.toPx()).coerceAtLeast(1f)
+            if (!inheritsBackdrop) {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(glow, glow.copy(alpha = 0f)),
+                        center = Offset(size.width * 0.3f, 0f),
+                        radius = minOf(size.width * 0.95f, 400.dp.toPx()).coerceAtLeast(1f)
+                    )
                 )
-            )
+            }
             if (showGridWatermark) {
                 val gridSize = 132.dp.toPx()
                 val gap = 5.dp.toPx()
@@ -108,7 +121,7 @@ fun GameBackdrop(
                         if (column == (row * 2) % 3) {
                             val inset = cell * 0.34f
                             drawRoundRect(
-                                color = watermark,
+                                color = accent,
                                 topLeft = topLeft + Offset(inset, inset),
                                 size = Size(cell - inset * 2, cell - inset * 2),
                                 cornerRadius = CornerRadius(2.dp.toPx())
@@ -118,7 +131,7 @@ fun GameBackdrop(
                 }
             }
         }
-        content()
+        CompositionLocalProvider(LocalGameBackdropActive provides true) { content() }
     }
 }
 
@@ -151,14 +164,20 @@ fun TactileGameButton(
         label = "Tactile button press"
     )
     val colors = MaterialTheme.colorScheme
+    val dark = colors.background.luminance() < 0.2f
     val capColor = if (enabled) containerColor else colors.onSurface.copy(alpha = 0.12f)
     val ink = if (enabled) contentColor else colors.onSurface.copy(alpha = 0.38f)
+    val visibleLip = if (dark && lipColor.luminance() < 0.025f) {
+        lerp(lipColor, colors.outlineVariant, 0.35f)
+    } else {
+        lipColor
+    }
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 52.dp)
             .shadow(if (enabled) 2.dp else 0.dp, shape)
             .clip(shape)
-            .background(if (enabled) lipColor else capColor.darken(0.12f))
+            .background(if (enabled) visibleLip else capColor.darken(0.12f))
             .clickable(
                 interactionSource = interactions,
                 indication = LocalIndication.current,
@@ -172,7 +191,8 @@ fun TactileGameButton(
             modifier = Modifier.padding(bottom = lip).offset(y = capOffset),
             shape = shape,
             color = capColor,
-            contentColor = ink
+            contentColor = ink,
+            border = if (dark) BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)) else null
         ) {
             Row(
                 modifier = Modifier.topSheen(if (enabled) 0.16f else 0.04f).padding(contentPadding),
@@ -190,20 +210,23 @@ fun TactileSurfaceCard(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(24.dp),
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(
+        alpha = if (MaterialTheme.colorScheme.background.luminance() < 0.2f) 0.6f else 0.45f
+    ),
     elevation: Dp = 3.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.2f
     Surface(
         modifier = modifier,
         shape = shape,
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(1.dp, if (dark) borderColor.copy(alpha = maxOf(0.6f, borderColor.alpha)) else borderColor),
         shadowElevation = elevation,
         tonalElevation = 0.dp
     ) {
         Column(
-            modifier = Modifier.topSheen(if (containerColor.luminance() < 0.5f) 0.035f else 0.12f),
+            modifier = Modifier.topSheen(if (dark) 0.06f else 0.12f),
             content = content
         )
     }

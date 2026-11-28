@@ -8,18 +8,22 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kaajjo.libresudoku.core.PreferencesConstants
 import com.kaajjo.libresudoku.core.qqwing.GameDifficulty
 import com.kaajjo.libresudoku.core.qqwing.GameType
 import com.kaajjo.libresudoku.core.qqwing.advanced_hint.AdvancedHintSettings
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.Flow
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
+import java.time.format.DateTimeParseException
 import java.time.format.FormatStyle
 import java.util.Locale
 import javax.inject.Singleton
@@ -28,6 +32,48 @@ import javax.inject.Singleton
 class AppSettingsManager(context: Context) {
     private val Context.createDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
     private val dataStore = context.createDataStore
+
+    private val soundEffectsKey = booleanPreferencesKey("sound_effects_enabled")
+    private val dailyChallengeEntryKey = stringPreferencesKey("daily_challenge_entry")
+    private val dailyCompletedDatesKey = stringSetPreferencesKey("daily_completed_dates")
+
+    val soundEffectsEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[soundEffectsKey] ?: PreferencesConstants.DEFAULT_SOUND_EFFECTS
+    }
+
+    suspend fun setSoundEffectsEnabled(enabled: Boolean) {
+        dataStore.edit { it[soundEffectsKey] = enabled }
+    }
+
+    val dailyChallengeEntry: Flow<Pair<String, Long>?> = dataStore.data.map { preferences ->
+        val parts = preferences[dailyChallengeEntryKey]?.split(':', limit = 2)
+        val date = parts?.firstOrNull()
+        val uid = parts?.getOrNull(1)?.toLongOrNull()
+        if (date != null && isIsoDate(date) && uid != null && uid > 0L) date to uid else null
+    }
+
+    suspend fun setDailyChallengeEntry(dateIso: String, boardUid: Long) {
+        require(isIsoDate(dateIso)) { "Daily challenge date must be an ISO local date" }
+        require(boardUid > 0L) { "Daily challenge must reference a persisted board" }
+        dataStore.edit { it[dailyChallengeEntryKey] = "$dateIso:$boardUid" }
+    }
+
+    val dailyCompletedDates: Flow<Set<String>> = dataStore.data.map { preferences ->
+        preferences[dailyCompletedDatesKey]?.toSet() ?: emptySet()
+    }
+
+    suspend fun markDailyCompleted(dateIso: String) {
+        require(isIsoDate(dateIso)) { "Daily completion date must be an ISO local date" }
+        dataStore.edit { preferences ->
+            preferences[dailyCompletedDatesKey] = preferences[dailyCompletedDatesKey].orEmpty() + dateIso
+        }
+    }
+
+    private fun isIsoDate(value: String): Boolean = try {
+        LocalDate.parse(value).toString() == value
+    } catch (_: DateTimeParseException) {
+        false
+    }
 
     // first app launch
     private val firstLaunchKey = booleanPreferencesKey("first_launch")
