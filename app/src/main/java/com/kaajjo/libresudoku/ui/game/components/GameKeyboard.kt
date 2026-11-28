@@ -17,8 +17,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,7 +63,8 @@ fun KeyboardItem(
     onLongClick: (Int) -> Unit = { },
     selected: Boolean = false,
     hide: Boolean = false,
-    notesMode: Boolean = false
+    notesMode: Boolean = false,
+    compact: Boolean = false
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.2f
     val interactionSource = remember { MutableInteractionSource() }
@@ -103,7 +105,7 @@ fun KeyboardItem(
     val localView = LocalView.current
     Box(
         modifier = modifier
-            .heightIn(min = 59.dp)
+            .height(if (compact) 44.dp else 56.dp)
             .graphicsLayer {
                 scaleX = keyScale
                 scaleY = keyScale
@@ -140,7 +142,7 @@ fun KeyboardItem(
         ) {
             Column(
                 modifier = Modifier.background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent)))
-                    .padding(vertical = 4.dp, horizontal = 2.dp),
+                    .padding(vertical = if (compact) 2.dp else 4.dp, horizontal = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -149,7 +151,13 @@ fun KeyboardItem(
                     style = MaterialTheme.typography.headlineSmall.tabularNumbers(),
                     color = contentColor,
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (remainingUses != null) 25.sp else 30.sp,
+                    fontSize = when {
+                        compact && remainingUses != null -> 22.sp
+                        compact -> 26.sp
+                        remainingUses != null -> 25.sp
+                        else -> 30.sp
+                    },
+                    lineHeight = if (compact) 24.sp else 28.sp,
                     maxLines = 1
                 )
                 if (remainingUses != null) {
@@ -158,7 +166,8 @@ fun KeyboardItem(
                         style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                         color = if (selected) contentColor.copy(alpha = 0.8f)
                         else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
+                        fontSize = if (compact) 10.sp else 11.sp,
+                        lineHeight = if (compact) 11.sp else 13.sp,
                         maxLines = 1
                     )
                 }
@@ -176,14 +185,17 @@ fun DefaultGameKeyboard(
     onLongClick: (Int) -> Unit,
     size: Int,
     selected: Int = 0,
-    notesMode: Boolean = false
+    notesMode: Boolean = false,
+    compact: Boolean = false,
+    columns: Int? = null
 ) {
-    val rows = remember(size) {
-        (1..size).toList().chunked(if (size == GameType.Default12x12.size) 6 else size)
+    val rowWidth = (columns ?: if (size == GameType.Default12x12.size) 6 else size).coerceIn(1, size)
+    val rows = remember(size, rowWidth) {
+        (1..size).toList().chunked(rowWidth)
     }
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
     ) {
         rows.forEach { numbers ->
             KeyboardRow(spacing = if (size == 9) 4.dp else 6.dp) {
@@ -197,9 +209,11 @@ fun DefaultGameKeyboard(
                         remainingUses = remaining,
                         selected = number == selected,
                         hide = remaining != null && remaining <= 0,
-                        notesMode = notesMode
+                        notesMode = notesMode,
+                        compact = compact
                     )
                 }
+                repeat(rowWidth - numbers.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -280,6 +294,24 @@ private fun KeyboardPreview12x12() {
                 onLongClick = { },
                 size = 12,
                 remainingUses = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+            )
+        }
+    }
+}
+
+@LightDarkPreview
+@Composable
+private fun KeyboardPreviewCompactGrid() {
+    LibreSudokuTheme {
+        Surface {
+            DefaultGameKeyboard(
+                onClick = { },
+                onLongClick = { },
+                size = 9,
+                columns = 3,
+                compact = true,
+                notesMode = true,
+                remainingUses = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9)
             )
         }
     }

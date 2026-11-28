@@ -131,9 +131,9 @@ fun Board(
         shadowElevation = 6.dp
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(6.dp)) {
-            val maxWidth = constraints.maxWidth.toFloat()
-            val cellSize = maxWidth / size.toFloat()
-            val cellSizeDivWidth = cellSize / ceil(sqrt(size.toFloat()))
+            val maxWidth = minOf(constraints.maxWidth, constraints.maxHeight).toFloat()
+            val cellSize = remember(size, maxWidth) { maxWidth / size.toFloat() }
+            val cellSizeDivWidth = remember(size, maxWidth) { cellSize / ceil(sqrt(size.toFloat())) }
 
             val errorColor = boardColors.errorColor
             val foregroundColor = boardColors.foregroundColor
@@ -150,13 +150,13 @@ fun Board(
             val horThick by remember(size) { mutableIntStateOf(ceil(sqrt(size.toFloat())).toInt()) }
 
             val density = LocalDensity.current
-            val fontSizePx = with(density) {
-                if (autoFontSize) cellSize * 0.9f else mainTextSize.toPx()
+            val fontSizePx = remember(size, maxWidth, autoFontSize, mainTextSize, density) {
+                with(density) { if (autoFontSize) cellSize * 0.9f else mainTextSize.toPx() }
             }
-            val noteSizePx = with(density) {
-                if (autoFontSize) cellSizeDivWidth * 0.8f else noteTextSize.toPx()
+            val noteSizePx = remember(size, maxWidth, autoFontSize, noteTextSize, density) {
+                with(density) { if (autoFontSize) cellSizeDivWidth * 0.8f else noteTextSize.toPx() }
             }
-            val killerSumSizePx = noteSizePx * 1.1f
+            val killerSumSizePx = remember(size, maxWidth, noteSizePx) { noteSizePx * 1.1f }
             val thinLineWidth = with(density) { 0.8.dp.toPx() }
             val thickLineWidth = with(density) { 2.2.dp.toPx() }
             val cornerRadiusPx = with(density) { 12.dp.toPx() }
@@ -197,12 +197,12 @@ fun Board(
                 Paint(notePaint).apply { textSize = killerSumSizePx }
             }
 
-            var zoom by remember(enabled) { mutableFloatStateOf(1f) }
-            var offset by remember(enabled) { mutableStateOf(Offset.Zero) }
+            var zoom by remember(enabled, size, maxWidth) { mutableFloatStateOf(1f) }
+            var offset by remember(enabled, size, maxWidth) { mutableStateOf(Offset.Zero) }
 
             val boardModifier = Modifier
                 .fillMaxSize()
-                .pointerInput(key1 = enabled, key2 = board) {
+                .pointerInput(enabled, board, cellSize) {
                     detectTapGestures(
                         onTap = {
                             val totalOffset = it / zoom + offset
@@ -228,7 +228,7 @@ fun Board(
                 }
 
             val zoomModifier = Modifier
-                .pointerInput(enabled) {
+                .pointerInput(enabled, maxWidth) {
                     detectTransformGestures(
                         onGesture = { gestureCentroid, gesturePan, gestureZoom, _ ->
                             if (enabled) {

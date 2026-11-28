@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,7 +66,8 @@ fun ToolbarItem(
     onLongClick: () -> Unit = { },
     contentDescription: String? = null,
     label: String? = null,
-    hasSubmenu: Boolean = false
+    hasSubmenu: Boolean = false,
+    compact: Boolean = false
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.2f
     val interactions = remember { MutableInteractionSource() }
@@ -90,7 +91,7 @@ fun ToolbarItem(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .height(if (compact) 46.dp else 56.dp)
             .shadow(if (toggled) 4.dp else 2.dp, shape, ambientColor = containerColor, spotColor = containerColor)
             .clip(shape)
             .background(if (dark) MaterialTheme.colorScheme.surfaceContainerLowest else containerColor.darken(0.22f))
@@ -119,21 +120,22 @@ fun ToolbarItem(
                 Column(
                     modifier = Modifier.fillMaxWidth()
                         .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent)))
-                        .padding(top = 8.dp, bottom = 10.dp, start = 2.dp, end = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                        .padding(top = if (compact) 3.dp else 6.dp, bottom = if (compact) 6.dp else 8.dp, start = 2.dp, end = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
                         painter = painter,
                         contentDescription = contentDescription ?: label,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(if (compact) 20.dp else 22.dp),
                         tint = contentColor
                     )
                     if (label != null) {
                         Text(
                             label,
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 11.sp,
+                            fontSize = if (compact) 10.sp else 11.sp,
+                            lineHeight = if (compact) 12.sp else 14.sp,
                             color = contentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -148,7 +150,9 @@ fun ToolbarItem(
                 }
                 if (toggled) {
                     Box(
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(4.dp)
+                        Modifier.align(Alignment.BottomCenter)
+                            .padding(bottom = if (compact) 2.dp else 4.dp)
+                            .size(if (compact) 3.dp else 4.dp)
                             .background(MaterialTheme.colorScheme.primary, CircleShape)
                     )
                 }

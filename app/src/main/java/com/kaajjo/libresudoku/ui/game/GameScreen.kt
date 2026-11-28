@@ -17,16 +17,22 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,6 +89,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -428,160 +436,61 @@ private fun GameScreenContent(
                 return@Scaffold
             }
 
-            Column(
-                modifier = Modifier.fillMaxSize()
-                    .padding(scaffoldPaddings)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Surface(
-                        modifier = Modifier.weight(1f, fill = false),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+            BoxWithConstraints(Modifier.fillMaxSize().padding(scaffoldPaddings)) {
+                val availableHeight = maxHeight
+                val landscape = maxWidth > maxHeight * 1.05f
+                val compact = availableHeight < 660.dp || uiState.size == 12
+                val showingPanel = uiState.endGame || uiState.advancedHintMode
+                if (landscape) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            DifficultyStars(uiState.gameDifficulty, starSize = 11.dp)
-                            Text(
-                                stringResource(uiState.gameDifficulty.resName),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                        }
-                    }
-                    if (settings.mistakesLimit && settings.mistakesMethod != 0) {
-                        GameLifeHearts(uiState.mistakesCount, feedback.lostHeartIndex, feedback.shakeProgress.value)
-                    }
-                    if (settings.timerEnabled || uiState.endGame) {
-                        TopBoardSection(
-                            text = uiState.timeText,
-                            icon = Icons.Rounded.Schedule,
-                            muted = !uiState.gamePlaying && !uiState.endGame
+                        GameBoardStage(
+                            uiState, onEvent, feedback, fontSize, boardBlur, boardScale,
+                            modifier = Modifier.weight(1.1f).fillMaxHeight()
                         )
-                    }
-                }
-                GameProgressBar(
-                    progress = calculateBoardCompletion(uiState.gameBoard),
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                    height = 5.dp
-                )
-
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Board(
-                        modifier = Modifier.blur(boardBlur).scale(boardScale, boardScale),
-                        board = if (uiState.showSolution) uiState.solvedBoard else uiState.gameBoard,
-                        size = uiState.size,
-                        mainTextSize = fontSize,
-                        autoFontSize = settings.fontSize == 0,
-                        notes = uiState.notes,
-                        selectedCell = uiState.currCell,
-                        onClick = { cell ->
-                            onEvent(GameUiEvent.CellTapped(cell.row, cell.col))
-                        },
-                        onLongClick = { cell ->
-                            onEvent(GameUiEvent.CellTapped(cell.row, cell.col, longTap = true))
-                        },
-                        identicalNumbersHighlight = settings.identicalHighlight,
-                        errorsHighlight = settings.mistakesMethod != 0,
-                        positionLines = settings.positionLines,
-                        notesToHighlight = if (uiState.digitFirstNumber > 0) {
-                            uiState.notes.filter { it.value == uiState.digitFirstNumber }
-                        } else {
-                            emptyList()
-                        },
-                        enabled = uiState.gamePlaying && !uiState.endGame,
-                        questions = !(uiState.gamePlaying || uiState.endGame) && SDK_INT < Build.VERSION_CODES.R,
-                        renderNotes = uiState.renderNotes && !uiState.showSolution,
-                        zoomable = uiState.gameType == GameType.Default12x12 || uiState.gameType == GameType.Killer12x12,
-                        crossHighlight = settings.crossHighlight,
-                        cages = uiState.cages,
-                        popCell = feedback.popCell,
-                        popScale = feedback.popScale.value,
-                        shakeCell = feedback.shakeCell,
-                        shakeOffsetPx = dampedShake(feedback.shakeProgress.value) * with(LocalDensity.current) { 7.dp.toPx() },
-                        waveCells = feedback.wave?.let { wave ->
-                            val farthest = wave.cells.maxOfOrNull { (r, c) -> abs(r - wave.originRow) + abs(c - wave.originCol) } ?: 1
-                            wave.cells.associateWith { (r, c) ->
-                                val distance = abs(r - wave.originRow) + abs(c - wave.originCol)
-                                val delay = distance.toFloat() / farthest.coerceAtLeast(1) * 0.6f
-                                val phase = ((feedback.waveProgress.value - delay) / 0.4f).coerceIn(0f, 1f)
-                                sin(phase * Math.PI).toFloat().coerceAtLeast(0f)
-                            }
-                        } ?: emptyMap(),
-                        cellsToHighlight = uiState.advancedHintData
-                            ?.takeIf { uiState.advancedHintMode }
-                            ?.let { it.helpCells + it.targetCell }
-                    )
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = !uiState.gamePlaying && !uiState.endGame,
-                        modifier = Modifier.align(Alignment.Center),
-                        enter = fadeIn(),
-                        exit = fadeOut()
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                        Box(
+                            modifier = Modifier.weight(0.9f).fillMaxHeight(),
+                            contentAlignment = Alignment.TopCenter
                         ) {
-                            TactileGameButton(
-                                onClick = { onEvent(GameUiEvent.TogglePause) },
-                                modifier = Modifier.padding(8.dp).size(68.dp),
-                                shape = RoundedCornerShape(34.dp),
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                lipHeight = 4.dp,
-                                contentPadding = PaddingValues(0.dp)
+                            Column(
+                                modifier = Modifier.widthIn(max = 420.dp).fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = stringResource(R.string.action_continue),
-                                    modifier = Modifier.size(32.dp)
+                                GameStatusHud(uiState, feedback)
+                                GameModeStatusSlot(uiState)
+                                GameBottomPanel(
+                                    uiState, onEvent, compact = compact,
+                                    keyboardColumns = when {
+                                        uiState.size == 12 -> if (availableHeight < 360.dp) 6 else 4
+                                        uiState.size == 9 && availableHeight < 360.dp -> 5
+                                        else -> 3
+                                    },
+                                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
                                 )
                             }
                         }
                     }
-                }
-
-                AnimatedVisibility(
-                    visible = !uiState.endGame && (uiState.notesToggled || uiState.eraseButtonToggled)
-                ) {
-                    ActiveGameModes(notesMode = uiState.notesToggled, eraseMode = uiState.eraseButtonToggled)
-                }
-
-                AnimatedContent(uiState.advancedHintMode, label = "Advanced hint mode") { hintMode ->
-                    if (hintMode) {
-                        GameHintContent(uiState, onEvent)
-                    } else {
-                        AnimatedContent(!uiState.endGame, label = "Game controls") { playing ->
-                            if (playing) {
-                                GameControls(uiState, onEvent)
-                            } else {
-                                AfterGameStats(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    difficulty = uiState.gameDifficulty,
-                                    type = uiState.gameType,
-                                    hintsUsed = uiState.hintsUsed,
-                                    mistakesMade = uiState.mistakesMade,
-                                    mistakesLimit = settings.mistakesLimit,
-                                    mistakesLimitCount = uiState.mistakesCount,
-                                    giveUp = uiState.giveUp,
-                                    notesTaken = uiState.notesTaken,
-                                    records = uiState.allRecords,
-                                    timeText = uiState.timeText,
-                                    onBackToLobby = { onEvent(GameUiEvent.NavigateBack) }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        GameStatusHud(uiState, feedback)
+                        GameBoardStage(
+                            uiState, onEvent, feedback, fontSize, boardBlur, boardScale,
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        )
+                        GameModeStatusSlot(uiState)
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            GameBottomPanel(
+                                uiState, onEvent, compact = compact,
+                                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().then(
+                                    if (showingPanel) Modifier.heightIn(max = availableHeight * 0.45f) else Modifier
                                 )
-                            }
+                            )
                         }
                     }
                 }
@@ -628,6 +537,192 @@ private fun GameScreenContent(
 }
 
 @Composable
+private fun GameStatusHud(uiState: GameUiState, feedback: GameFeedbackState) {
+    val settings = uiState.settings
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                modifier = Modifier.weight(1f, fill = false),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DifficultyStars(uiState.gameDifficulty, starSize = 11.dp)
+                    Text(
+                        stringResource(uiState.gameDifficulty.resName),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+            }
+            if (settings.mistakesLimit && settings.mistakesMethod != 0) {
+                GameLifeHearts(uiState.mistakesCount, feedback.lostHeartIndex, feedback.shakeProgress.value)
+            }
+            if (settings.timerEnabled || uiState.endGame) {
+                TopBoardSection(
+                    text = uiState.timeText,
+                    icon = Icons.Rounded.Schedule,
+                    muted = !uiState.gamePlaying && !uiState.endGame
+                )
+            }
+        }
+        GameProgressBar(
+            progress = calculateBoardCompletion(uiState.gameBoard),
+            modifier = Modifier.padding(horizontal = 6.dp),
+            height = 5.dp
+        )
+    }
+}
+
+@Composable
+private fun GameBoardStage(
+    uiState: GameUiState,
+    onEvent: (GameUiEvent) -> Unit,
+    feedback: GameFeedbackState,
+    fontSize: TextUnit,
+    boardBlur: Dp,
+    boardScale: Float,
+    modifier: Modifier = Modifier
+) {
+    val settings = uiState.settings
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+        val boardSide = minOf(maxWidth, maxHeight)
+        Board(
+            modifier = Modifier.size(boardSide).blur(boardBlur).scale(boardScale, boardScale),
+            board = if (uiState.showSolution) uiState.solvedBoard else uiState.gameBoard,
+            size = uiState.size,
+            mainTextSize = fontSize,
+            autoFontSize = settings.fontSize == 0,
+            notes = uiState.notes,
+            selectedCell = uiState.currCell,
+            onClick = { cell ->
+                onEvent(GameUiEvent.CellTapped(cell.row, cell.col))
+            },
+            onLongClick = { cell ->
+                onEvent(GameUiEvent.CellTapped(cell.row, cell.col, longTap = true))
+            },
+            identicalNumbersHighlight = settings.identicalHighlight,
+            errorsHighlight = settings.mistakesMethod != 0,
+            positionLines = settings.positionLines,
+            notesToHighlight = if (uiState.digitFirstNumber > 0) {
+                uiState.notes.filter { it.value == uiState.digitFirstNumber }
+            } else {
+                emptyList()
+            },
+            enabled = uiState.gamePlaying && !uiState.endGame,
+            questions = !(uiState.gamePlaying || uiState.endGame) && SDK_INT < Build.VERSION_CODES.R,
+            renderNotes = uiState.renderNotes && !uiState.showSolution,
+            zoomable = uiState.gameType == GameType.Default12x12 || uiState.gameType == GameType.Killer12x12,
+            crossHighlight = settings.crossHighlight,
+            cages = uiState.cages,
+            popCell = feedback.popCell,
+            popScale = feedback.popScale.value,
+            shakeCell = feedback.shakeCell,
+            shakeOffsetPx = dampedShake(feedback.shakeProgress.value) * with(LocalDensity.current) { 7.dp.toPx() },
+            waveCells = feedback.wave?.let { wave ->
+                val farthest = wave.cells.maxOfOrNull { (r, c) -> abs(r - wave.originRow) + abs(c - wave.originCol) } ?: 1
+                wave.cells.associateWith { (r, c) ->
+                    val distance = abs(r - wave.originRow) + abs(c - wave.originCol)
+                    val delay = distance.toFloat() / farthest.coerceAtLeast(1) * 0.6f
+                    val phase = ((feedback.waveProgress.value - delay) / 0.4f).coerceIn(0f, 1f)
+                    sin(phase * Math.PI).toFloat().coerceAtLeast(0f)
+                }
+            } ?: emptyMap(),
+            cellsToHighlight = uiState.advancedHintData
+                ?.takeIf { uiState.advancedHintMode }
+                ?.let { it.helpCells + it.targetCell }
+        )
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !uiState.gamePlaying && !uiState.endGame,
+            modifier = Modifier.align(Alignment.Center),
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+            ) {
+                TactileGameButton(
+                    onClick = { onEvent(GameUiEvent.TogglePause) },
+                    modifier = Modifier.padding(8.dp).size(68.dp),
+                    shape = RoundedCornerShape(34.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    lipHeight = 4.dp,
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(R.string.action_continue),
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Only this bounded panel can scroll; active play has no scroll container. */
+@Composable
+private fun GameBottomPanel(
+    uiState: GameUiState,
+    onEvent: (GameUiEvent) -> Unit,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+    keyboardColumns: Int? = null
+) {
+    if (!uiState.endGame && !uiState.advancedHintMode) {
+        GameControls(uiState, onEvent, modifier, compact, keyboardColumns)
+    } else {
+        Box(modifier.verticalScroll(rememberScrollState())) {
+            if (uiState.advancedHintMode) {
+                GameHintContent(uiState, onEvent)
+            } else {
+                AfterGameStats(
+                    modifier = Modifier.fillMaxWidth(),
+                    difficulty = uiState.gameDifficulty,
+                    type = uiState.gameType,
+                    hintsUsed = uiState.hintsUsed,
+                    mistakesMade = uiState.mistakesMade,
+                    mistakesLimit = uiState.settings.mistakesLimit,
+                    mistakesLimitCount = uiState.mistakesCount,
+                    giveUp = uiState.giveUp,
+                    notesTaken = uiState.notesTaken,
+                    records = uiState.allRecords,
+                    timeText = uiState.timeText,
+                    onBackToLobby = { onEvent(GameUiEvent.NavigateBack) }
+                )
+            }
+        }
+    }
+}
+
+/** The slot's measured height is independent of Draft/Erase visibility and its transition. */
+@Composable
+private fun GameModeStatusSlot(uiState: GameUiState) {
+    Box(Modifier.fillMaxWidth().height(30.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !uiState.endGame && (uiState.notesToggled || uiState.eraseButtonToggled),
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            exit = fadeOut()
+        ) {
+            ActiveGameModes(notesMode = uiState.notesToggled, eraseMode = uiState.eraseButtonToggled)
+        }
+    }
+}
+
+@Composable
 private fun GameHintContent(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
     if (uiState.advancedHintLoading) {
         Column(
@@ -661,8 +756,15 @@ private fun GameHintContent(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit
 }
 
 @Composable
-private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
+private fun GameControls(
+    uiState: GameUiState,
+    onEvent: (GameUiEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    keyboardColumns: Int? = null
+) {
     Column(
+        modifier = modifier,
         verticalArrangement = if (uiState.settings.funKeyboardOverNum) ReverseArrangement else Arrangement.Top
     ) {
         DefaultGameKeyboard(
@@ -671,11 +773,13 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
             onClick = { onEvent(GameUiEvent.NumberTapped(it)) },
             onLongClick = { onEvent(GameUiEvent.NumberTapped(it, longTap = true)) },
             selected = uiState.digitFirstNumber,
-            notesMode = uiState.notesToggled
+            notesMode = uiState.notesToggled,
+            compact = compact,
+            columns = keyboardColumns
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(vertical = 8.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp),
+            modifier = Modifier.padding(vertical = 4.dp)
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 UndoRedoMenu(
@@ -684,6 +788,7 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
                     onRedoClick = { onEvent(GameUiEvent.ToolbarClicked(ToolBarItem.Redo)) }
                 )
                 ToolbarItem(
+                    compact = compact,
                     painter = painterResource(R.drawable.ic_round_undo_24),
                     contentDescription = stringResource(R.string.toolbar_undo_description),
                     label = stringResource(R.string.toolbar_undo),
@@ -694,6 +799,7 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
             }
             if (!uiState.settings.disableHints) {
                 ToolbarItem(
+                    compact = compact,
                     modifier = Modifier.weight(1f),
                     painter = painterResource(R.drawable.ic_lightbulb_stars_24),
                     contentDescription = stringResource(R.string.toolbar_hint_description),
@@ -711,6 +817,7 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
                     onRenderNotesClick = { onEvent(GameUiEvent.ToggleRenderNotes) }
                 )
                 ToolbarItem(
+                    compact = compact,
                     painter = painterResource(R.drawable.ic_round_edit_24),
                     contentDescription = stringResource(R.string.toolbar_notes_description),
                     label = stringResource(R.string.toolbar_notes),
@@ -721,6 +828,7 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
                 )
             }
             ToolbarItem(
+                compact = compact,
                 modifier = Modifier.weight(1f),
                 painter = painterResource(R.drawable.ic_eraser_24),
                 contentDescription = stringResource(R.string.toolbar_erase_description),
@@ -731,6 +839,7 @@ private fun GameControls(uiState: GameUiState, onEvent: (GameUiEvent) -> Unit) {
             )
             if (uiState.settings.advancedHintEnabled) {
                 ToolbarItem(
+                    compact = compact,
                     modifier = Modifier.weight(1f),
                     painter = rememberVectorPainter(Icons.Rounded.AutoAwesome),
                     contentDescription = stringResource(R.string.advanced_hint_title),
@@ -784,16 +893,10 @@ private fun dampedShake(progress: Float): Float =
 
 @Composable
 private fun ActiveGameModes(notesMode: Boolean, eraseMode: Boolean) {
-    Column(
-        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        if (notesMode) {
-            GameModePill(label = stringResource(R.string.toolbar_notes_banner_hint), erase = false)
-        }
-        if (eraseMode) {
-            GameModePill(label = stringResource(R.string.toolbar_erase_banner_hint), erase = true)
+    Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        when {
+            eraseMode -> GameModePill(stringResource(R.string.toolbar_erase_banner_hint), erase = true)
+            notesMode -> GameModePill(stringResource(R.string.toolbar_notes_banner_hint), erase = false)
         }
     }
 }
@@ -809,7 +912,7 @@ private fun GameModePill(label: String, erase: Boolean) {
         shadowElevation = 3.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            modifier = Modifier.height(28.dp).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -818,7 +921,7 @@ private fun GameModePill(label: String, erase: Boolean) {
             } else {
                 Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
             }
-            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
