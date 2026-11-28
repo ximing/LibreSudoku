@@ -8,6 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -20,15 +21,16 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -42,10 +44,13 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Leaderboard
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -79,6 +84,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,11 +95,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.kaajjo.libresudoku.R
+import com.kaajjo.libresudoku.core.cloud.CloudSessionState
 import com.kaajjo.libresudoku.core.qqwing.GameDifficulty
 import com.kaajjo.libresudoku.core.qqwing.GameType
 import com.kaajjo.libresudoku.core.utils.toFormattedString
 import com.kaajjo.libresudoku.data.database.model.SavedGame
 import com.kaajjo.libresudoku.destinations.FoldersScreenDestination
+import com.kaajjo.libresudoku.destinations.AccountScreenDestination
+import com.kaajjo.libresudoku.destinations.LeaderboardScreenDestination
 import com.kaajjo.libresudoku.destinations.GameScreenDestination
 import com.kaajjo.libresudoku.destinations.GamesHistoryScreenDestination
 import com.kaajjo.libresudoku.destinations.LearnScreenDestination
@@ -113,6 +122,7 @@ import com.kaajjo.libresudoku.ui.components.board.BoardPreview
 import com.kaajjo.libresudoku.ui.components.calculateBoardCompletion
 import com.kaajjo.libresudoku.ui.components.generation.GenerationDialog
 import com.kaajjo.libresudoku.ui.components.generation.GenerationState
+import com.kaajjo.libresudoku.ui.cloud.CloudPlayerAvatar
 import com.kaajjo.libresudoku.ui.theme.tabularNumbers
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootNavGraph
@@ -135,6 +145,7 @@ fun HomeScreen(viewModel: HomeViewModel = hiltViewModel(), navigator: Destinatio
     val lastGame by viewModel.lastSavedGame.collectAsStateWithLifecycle()
     val lastGames by viewModel.lastGames.collectAsStateWithLifecycle()
     val playerSummary by viewModel.playerSummary.collectAsStateWithLifecycle()
+    val cloudSession by viewModel.cloudSession.collectAsStateWithLifecycle()
     val daily by viewModel.dailyChallenge.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshDailyChallengeDate() }
     val saveSelection by viewModel.saveSelectedGameDifficultyType.collectAsStateWithLifecycle(false)
@@ -173,23 +184,26 @@ fun HomeScreen(viewModel: HomeViewModel = hiltViewModel(), navigator: Destinatio
     }
 
     GameBackdrop(showGridWatermark = true) {
-        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), contentAlignment = Alignment.TopCenter) {
             val viewportHeight = maxHeight
             val compactHeader = viewportHeight < 780.dp
             Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                     .heightIn(min = viewportHeight).padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                LobbyHud(navigator, playerSummary)
+                LobbyHud(navigator, playerSummary, cloudSession)
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     LobbyBrand(compactHeader)
-                    DailyChallengeCard(daily, viewModel::startOrResumeDailyChallenge)
+                    DailyChallengeCard(daily) {
+                        if (daily.status == DailyChallengeStatus.Completed) navigator.navigate(LeaderboardScreenDestination(initialTab = 0))
+                        else viewModel.startOrResumeDailyChallenge()
+                    }
                     LobbyShowcase(
                         game = activeGame,
                         difficulty = if (activeGame != null) activeBoard?.difficulty ?: GameDifficulty.Unspecified
@@ -338,6 +352,9 @@ private fun DailyChallengeCard(daily: DailyChallengeUiState, onClick: () -> Unit
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (daily.status == DailyChallengeStatus.Completed) {
+                        Icon(Icons.Rounded.Leaderboard, stringResource(R.string.leaderboard_title), Modifier.size(14.dp), tint = colors.primary)
+                    }
                 }
             }
             val completed = daily.status == DailyChallengeStatus.Completed
@@ -382,15 +399,15 @@ private fun DailyCalendar(daily: DailyChallengeUiState) {
 }
 
 @Composable
-private fun LobbyHud(navigator: DestinationsNavigator, summary: HomePlayerSummary) {
+private fun LobbyHud(navigator: DestinationsNavigator, summary: HomePlayerSummary, cloud: CloudSessionState) {
     val locale = LocalConfiguration.current.locales[0]
     val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        GameIconPillButton(onClick = { navigator.navigate(StatisticsScreenDestination()) }) {
+        GameIconPillButton(onClick = { navigator.navigate(StatisticsScreenDestination()) }, modifier = Modifier.weight(1f)) {
             Icon(
                 Icons.Rounded.EmojiEvents,
                 contentDescription = if (summary.completedGamesCount > 0) stringResource(R.string.nav_bar_statistics) else null,
@@ -402,17 +419,47 @@ private fun LobbyHud(navigator: DestinationsNavigator, summary: HomePlayerSummar
                     summary.completedGamesCount > 0 -> numbers.format(summary.completedGamesCount)
                     else -> stringResource(R.string.nav_bar_statistics)
                 },
-                style = MaterialTheme.typography.labelLarge.tabularNumbers()
+                style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                modifier = Modifier.weight(1f, fill = false),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(Modifier.weight(1f))
-        GameIconPillButton(onClick = { navigator.navigate(GamesHistoryScreenDestination()) }, modifier = Modifier.size(48.dp)) {
+        LobbyHudMedallion(onClick = { navigator.navigate(LeaderboardScreenDestination(initialTab = 0)) }) {
+            Icon(Icons.Rounded.Leaderboard, stringResource(R.string.leaderboard_title), Modifier.size(20.dp))
+        }
+        LobbyHudMedallion(onClick = { navigator.navigate(GamesHistoryScreenDestination()) }) {
             Icon(painterResource(R.drawable.ic_round_history_24), stringResource(R.string.history_title), Modifier.size(20.dp))
         }
-        GameIconPillButton(onClick = { navigator.navigate(SettingsCategoriesScreenDestination()) }, modifier = Modifier.size(48.dp)) {
+        LobbyHudMedallion(onClick = { navigator.navigate(SettingsCategoriesScreenDestination()) }) {
             Icon(painterResource(R.drawable.ic_settings_24), stringResource(R.string.settings_title), Modifier.size(20.dp))
         }
+        LobbyHudMedallion(onClick = { navigator.navigate(AccountScreenDestination()) }) {
+            val user = cloud.user
+            if (user == null) {
+                Icon(Icons.Rounded.PersonOutline, stringResource(R.string.cloud_account_title), Modifier.size(20.dp))
+            } else {
+                val accountDescription = stringResource(R.string.cloud_account_title)
+                Box(Modifier.fillMaxSize().padding(3.dp).semantics { contentDescription = accountDescription }, contentAlignment = Alignment.Center) {
+                    CloudPlayerAvatar(user.displayName, user.avatarSeed, size = 38.dp)
+                    if (cloud.isSyncing) CircularProgressIndicator(Modifier.fillMaxSize(), strokeWidth = 2.dp)
+                    else Box(Modifier.align(Alignment.BottomEnd).offset(x = (-3).dp, y = (-3).dp).size(9.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary).border(2.dp, MaterialTheme.colorScheme.surface, CircleShape))
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun LobbyHudMedallion(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Surface(
+        onClick = onClick, modifier = Modifier.size(44.dp), shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        shadowElevation = 2.dp
+    ) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() } }
 }
 
 @Composable

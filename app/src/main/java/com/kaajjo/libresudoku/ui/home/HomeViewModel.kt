@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kaajjo.libresudoku.core.cloud.CloudSyncRepository
 import com.kaajjo.libresudoku.core.daily.DailyChallengeGenerator
 import com.kaajjo.libresudoku.core.daily.DailyChallengeStreak
 import com.kaajjo.libresudoku.core.qqwing.GameDifficulty
@@ -59,8 +60,10 @@ class HomeViewModel
 @Inject constructor(
     private val appSettingsManager: AppSettingsManager,
     private val boardRepository: BoardRepository,
-    private val savedGameRepository: SavedGameRepository
+    private val savedGameRepository: SavedGameRepository,
+    cloudSyncRepository: CloudSyncRepository
 ) : ViewModel() {
+    val cloudSession = cloudSyncRepository.sessionState
     private val today = MutableStateFlow(LocalDate.now())
     private val savedGames = savedGameRepository.getAll()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
