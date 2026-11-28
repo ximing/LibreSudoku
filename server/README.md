@@ -4,6 +4,13 @@ Standalone Node.js 22+, TypeScript, Fastify 5, PostgreSQL, Argon2id passwords,
 HS256 access JWTs and rotating opaque refresh tokens. Uses pnpm 10.30.3, matching
 Inwit's server/deployment conventions. Android files are independent of this service.
 
+The public Android/API server address is **https://shudu.aimo.plus**. Use this
+HTTPS domain in client settings; the origin's port is an infrastructure detail.
+
+```sh
+curl https://shudu.aimo.plus/health
+```
+
 ## Run locally
 
 ```sh
