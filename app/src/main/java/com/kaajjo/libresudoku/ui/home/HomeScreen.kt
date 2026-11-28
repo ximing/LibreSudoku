@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -46,6 +48,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -53,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,9 +73,12 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +86,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.kaajjo.libresudoku.R
 import com.kaajjo.libresudoku.core.qqwing.GameDifficulty
 import com.kaajjo.libresudoku.core.qqwing.GameType
@@ -111,6 +120,9 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.time.toKotlinDuration
+import java.text.NumberFormat
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Destination(style = AnimatedNavigation::class)
@@ -122,6 +134,9 @@ fun HomeScreen(viewModel: HomeViewModel = hiltViewModel(), navigator: Destinatio
     var modePicker by rememberSaveable { mutableStateOf(false) }
     val lastGame by viewModel.lastSavedGame.collectAsStateWithLifecycle()
     val lastGames by viewModel.lastGames.collectAsStateWithLifecycle()
+    val playerSummary by viewModel.playerSummary.collectAsStateWithLifecycle()
+    val daily by viewModel.dailyChallenge.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshDailyChallengeDate() }
     val saveSelection by viewModel.saveSelectedGameDifficultyType.collectAsStateWithLifecycle(false)
     val savedSelection by viewModel.lastSelectedGameDifficultyType.collectAsStateWithLifecycle(
         Pair(GameDifficulty.Easy, GameType.Default9x9)
@@ -140,6 +155,15 @@ fun HomeScreen(viewModel: HomeViewModel = hiltViewModel(), navigator: Destinatio
         }
     }
     GenerationDialog(generationState, viewModel.generation::retry, viewModel.generation::cancel)
+    val dailyGenerationState by viewModel.dailyGeneration.state.collectAsStateWithLifecycle()
+    GenerationDialog(dailyGenerationState, viewModel.dailyGeneration::retry, viewModel.dailyGeneration::cancel)
+    val dailyNavigation by viewModel.dailyNavigationTarget.collectAsStateWithLifecycle()
+    LaunchedEffect(dailyNavigation) {
+        dailyNavigation?.let { target ->
+            viewModel.consumeDailyNavigationTarget()
+            navigator.navigate(GameScreenDestination(target.boardUid, playedBefore = target.playedBefore))
+        }
+    }
 
     val activeGame = lastGame?.takeUnless { it.completed }
     val activeBoard = lastGames.entries.firstOrNull { it.key.uid == activeGame?.uid }?.value
@@ -151,29 +175,21 @@ fun HomeScreen(viewModel: HomeViewModel = hiltViewModel(), navigator: Destinatio
     GameBackdrop(showGridWatermark = true) {
         BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             val viewportHeight = maxHeight
+            val compactHeader = viewportHeight < 780.dp
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                     .heightIn(min = viewportHeight).padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                LobbyHud(navigator)
+                LobbyHud(navigator, playerSummary)
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SculptedGameEmblem(size = 56.dp)
-                        Text(
-                            stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    LobbyBrand(compactHeader)
+                    DailyChallengeCard(daily, viewModel::startOrResumeDailyChallenge)
                     LobbyShowcase(
                         game = activeGame,
                         difficulty = if (activeGame != null) activeBoard?.difficulty ?: GameDifficulty.Unspecified
@@ -249,15 +265,145 @@ fun HomeScreen(viewModel: HomeViewModel = hiltViewModel(), navigator: Destinatio
 }
 
 @Composable
-private fun LobbyHud(navigator: DestinationsNavigator) {
+private fun LobbyBrand(compact: Boolean) {
+    val title: @Composable () -> Unit = {
+        Text(
+            stringResource(R.string.app_name),
+            style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+    if (compact) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SculptedGameEmblem(size = 48.dp)
+            title()
+        }
+    } else {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SculptedGameEmblem(size = 56.dp)
+            title()
+        }
+    }
+}
+
+@Composable
+private fun DailyChallengeCard(daily: DailyChallengeUiState, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val locale = LocalConfiguration.current.locales[0]
+    val percent = remember(locale) { NumberFormat.getPercentInstance(locale) }
+    val status = when (daily.status) {
+        DailyChallengeStatus.NotStarted -> stringResource(R.string.daily_challenge_play)
+        DailyChallengeStatus.InProgress -> "${stringResource(R.string.daily_challenge_continue)} · ${percent.format(daily.progress)}"
+        DailyChallengeStatus.Completed -> stringResource(R.string.daily_challenge_completed)
+    }
+    TactileSurfaceCard(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        borderColor = colors.primary.copy(alpha = 0.3f),
+        elevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DailyCalendar(daily)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        stringResource(R.string.daily_challenge_title),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (daily.dailyStreak > 0) {
+                        val streakDescription = stringResource(R.string.daily_challenge_streak, daily.dailyStreak)
+                        Text(
+                            "🔥 ${NumberFormat.getIntegerInstance(locale).format(daily.dailyStreak)}",
+                            modifier = Modifier.clearAndSetSemantics { contentDescription = streakDescription },
+                            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                            color = colors.primary
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DifficultyStars(daily.difficulty, starSize = 11.dp)
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            val completed = daily.status == DailyChallengeStatus.Completed
+            Surface(
+                modifier = Modifier.size(36.dp),
+                shape = CircleShape,
+                color = if (completed) colors.primary else colors.primaryContainer,
+                contentColor = if (completed) colors.onPrimary else colors.onPrimaryContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(if (completed) Icons.Rounded.CheckCircle else Icons.Rounded.PlayArrow, null, Modifier.size(22.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyCalendar(daily: DailyChallengeUiState) {
+    val locale = LocalConfiguration.current.locales[0]
+    val month = remember(daily.date, locale) { daily.date.format(DateTimeFormatter.ofPattern("MMM", locale)) }
+    val day = remember(daily.date, locale) { NumberFormat.getIntegerInstance(locale).format(daily.date.dayOfMonth) }
+    val description = remember(daily.date, locale) {
+        daily.date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale))
+    }
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.size(48.dp).clearAndSetSemantics { contentDescription = description },
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceContainerLowest,
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f))
+    ) {
+        Column {
+            Box(Modifier.fillMaxWidth().height(16.dp).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
+                Text(month, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 12.sp), color = colors.onPrimaryContainer)
+            }
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Text(day, style = MaterialTheme.typography.titleLarge.tabularNumbers(), fontWeight = FontWeight.Bold, color = colors.onSurface)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LobbyHud(navigator: DestinationsNavigator, summary: HomePlayerSummary) {
+    val locale = LocalConfiguration.current.locales[0]
+    val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         GameIconPillButton(onClick = { navigator.navigate(StatisticsScreenDestination()) }) {
-            Icon(Icons.Rounded.EmojiEvents, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(stringResource(R.string.nav_bar_statistics))
+            Icon(
+                Icons.Rounded.EmojiEvents,
+                contentDescription = if (summary.completedGamesCount > 0) stringResource(R.string.nav_bar_statistics) else null,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = when {
+                    summary.currentWinStreak > 0 -> "${numbers.format(summary.completedGamesCount)} · 🔥 ${numbers.format(summary.currentWinStreak)}"
+                    summary.completedGamesCount > 0 -> numbers.format(summary.completedGamesCount)
+                    else -> stringResource(R.string.nav_bar_statistics)
+                },
+                style = MaterialTheme.typography.labelLarge.tabularNumbers()
+            )
         }
         Spacer(Modifier.weight(1f))
         GameIconPillButton(onClick = { navigator.navigate(GamesHistoryScreenDestination()) }, modifier = Modifier.size(48.dp)) {
@@ -477,6 +623,10 @@ private fun PickerTile(selected: Boolean, onClick: () -> Unit, modifier: Modifie
         if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         label = "Mode tile color"
     )
+    val contentColor by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        label = "Mode tile content"
+    )
     TactileSurfaceCard(
         modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(18.dp))
@@ -486,12 +636,14 @@ private fun PickerTile(selected: Boolean, onClick: () -> Unit, modifier: Modifie
         borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
         elevation = if (selected) 3.dp else 1.dp
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-            content = content
-        )
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                content = content
+            )
+        }
     }
 }
 

@@ -12,6 +12,13 @@ import javax.inject.Inject
 class SettingsGameplayViewModel @Inject constructor(
     private val settings: AppSettingsManager
 ) : ViewModel() {
+    val soundEffectsEnabled = settings.soundEffectsEnabled
+    fun updateSoundEffectsEnabled(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            settings.setSoundEffectsEnabled(enabled)
+        }
+    }
+
     val inputMethod = settings.inputMethod
     fun updateInputMethod(value: Int) {
         viewModelScope.launch(Dispatchers.IO) {
