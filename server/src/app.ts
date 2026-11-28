@@ -6,15 +6,19 @@ import type pg from 'pg';
 import { ApiError, Auth } from './auth.js';
 import { syncRoutes } from './sync.js';
 import { scoreRoutes } from './scores.js';
+import { oidcRequestSerializer, oidcRoutes } from './auth/oidc.routes.js';
+import type { OidcEnv } from './auth/oidc-logic.js';
+import type { FastifyServerOptions } from 'fastify';
 
-export async function buildApp(pool: pg.Pool, secret: string, options: { logger?: boolean; corsOrigins?: string[]; rateLimit?: boolean } = {}) {
-  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 32*1024, requestTimeout: 20_000, connectionTimeout: 30_000,
+export async function buildApp(pool: pg.Pool, secret: string, options: { logger?: FastifyServerOptions['logger']; corsOrigins?: string[]; rateLimit?: boolean; oidcEnv?: OidcEnv; oidcFetch?: typeof fetch } = {}) {
+  const logger = options.logger ? { ...(typeof options.logger === 'object' ? options.logger : {}), serializers: { req:oidcRequestSerializer } } : false;
+  const app = Fastify({ logger, bodyLimit: 32*1024, requestTimeout: 20_000, connectionTimeout: 30_000,
     keepAliveTimeout: 60_000, logController: new LogController({ disableRequestLogging: true }), trustProxy: false,
     ajv: { customOptions: { removeAdditional: false } } });
   // Native Android needs no CORS. Browser clients must be explicitly allowed.
   await app.register(cors, { origin: options.corsOrigins?.length ? options.corsOrigins : false, methods: ['GET','POST','PUT','PATCH','OPTIONS'], allowedHeaders: ['Authorization','Content-Type'] });
   await app.register(rateLimit, { global: true, max: 30, timeWindow: '1 minute', cache: 4096,
-    allowList: request => options.rateLimit === false || !request.url.startsWith('/api/v1/auth/'),
+    allowList: request => options.rateLimit === false || (!request.url.startsWith('/api/v1/auth/') && !request.url.startsWith('/api/auth/oidc/')),
     errorResponseBuilder: () => new ApiError(429, 'rate_limited', 'Too many authentication attempts; try again shortly') });
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store').header('X-Content-Type-Options', 'nosniff');
@@ -40,6 +44,7 @@ export async function buildApp(pool: pg.Pool, secret: string, options: { logger?
   app.get('/healthz', health);
   const auth = new Auth(pool, secret);
   await auth.routes(app);
+  oidcRoutes(app, pool, auth, options.oidcEnv ?? process.env, options.oidcFetch);
   syncRoutes(app, pool, auth);
   scoreRoutes(app, pool, auth);
   return app;

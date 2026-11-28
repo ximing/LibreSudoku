@@ -49,11 +49,11 @@ afterAll(async () => {
 });
 
 describe.sequential('Live PostgreSQL API contract', () => {
-  test('runtime role is isolated and all five tables exist', async () => {
+  test('runtime role is isolated and all application tables exist', async () => {
     const role = await pool.query('SELECT current_user,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls FROM pg_roles WHERE rolname=current_user');
     expect(role.rows[0]).toEqual({ current_user:'libresudoku_app', rolsuper:false, rolcreatedb:false, rolcreaterole:false, rolreplication:false, rolbypassrls:false });
     const tables = await pool.query("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename");
-    expect(tables.rows.map(r => r.tablename)).toEqual(['cloud_saves','game_scores','user_sessions','user_stats_summary','users']);
+    expect(tables.rows.map(r => r.tablename)).toEqual(['cloud_saves','game_scores','oidc_handoffs','oidc_identities','oidc_transactions','user_sessions','user_stats_summary','users']);
   });
   test('migration is idempotent', async () => { await migrate(pool); await migrate(pool); });
   test('health and healthz ping the actual database', async () => {

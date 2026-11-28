@@ -19,11 +19,11 @@ const text = z.string().trim().min(1).max(64).refine(v => !v.includes('\0'));
 const displayName = z.preprocess(v => typeof v === 'string' && !v.trim() ? undefined : v, text.optional());
 const deviceName = z.string().trim().max(128).refine(v => !v.includes('\0')).default('');
 const credentials = { username: z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/), password: z.string().min(6).max(128) };
-const userColumns = 'id, username, display_name, avatar_seed, is_guest, created_at';
-type UserRow = { id: string; username: string | null; display_name: string; avatar_seed: number; is_guest: boolean; created_at: Date };
+export const userColumns = 'id, username, display_name, avatar_seed, is_guest, created_at, (password_hash IS NOT NULL) AS has_password, EXISTS(SELECT 1 FROM oidc_identities oi WHERE oi.user_id=users.id) AS oidc_linked';
+export type UserRow = { id: string; username: string | null; display_name: string; avatar_seed: number; is_guest: boolean; created_at: Date; has_password: boolean; oidc_linked: boolean };
 
 export function userView(row: UserRow) {
-  return { id: row.id, username: row.username, displayName: row.display_name, avatarSeed: row.avatar_seed, isGuest: row.is_guest, createdAt: row.created_at.toISOString() };
+  return { id: row.id, username: row.username, displayName: row.display_name, avatarSeed: row.avatar_seed, isGuest: row.is_guest, createdAt: row.created_at.toISOString(), oidcLinked: row.oidc_linked, hasPassword: row.has_password };
 }
 
 export class Auth {
@@ -61,7 +61,7 @@ export class Auth {
     return jwt.sign({ sid: sessionId }, this.secret, { algorithm: 'HS256', subject: userId, issuer: 'libresudoku', audience: 'libresudoku-api', expiresIn: accessTTL });
   }
 
-  private async issue(client: pg.PoolClient, user: UserRow, name: string) {
+  async issue(client: pg.PoolClient, user: UserRow, name: string) {
     const sessionId = randomUUID(), refreshToken = randomToken();
     await client.query('INSERT INTO user_sessions(id,user_id,refresh_token_hash,device_name,expires_at) VALUES($1,$2,$3,$4,$5)', [sessionId, user.id, hashToken(refreshToken), name, new Date(Date.now()+refreshTTL)]);
     return { accessToken: this.access(user.id, sessionId), refreshToken, expiresInSec: accessTTL, user: userView(user) };
@@ -98,7 +98,8 @@ export class Auth {
       const body = z.object({ username: z.string().trim().min(1).max(24), password: z.string().min(1).max(128), deviceName }).strict().parse(request.body);
       const result = await this.pool.query(`SELECT ${userColumns}, password_hash FROM users WHERE LOWER(username)=LOWER($1)`, [body.username]);
       const row = result.rows[0] as (UserRow & { password_hash: string | null }) | undefined;
-      const valid = await argon2.verify(row?.password_hash ?? await this.dummyHash, body.password);
+      // Password-less OIDC/device accounts never pass null to argon2.
+      const valid = row?.password_hash ? await argon2.verify(row.password_hash, body.password) : (await argon2.verify(await this.dummyHash, body.password), false);
       if (!row || !valid) throw new ApiError(401, 'invalid_credentials', 'Username or password is incorrect');
       return transaction(this.pool, async client => {
         await client.query('UPDATE users SET last_login_at=NOW() WHERE id=$1', [row.id]);
