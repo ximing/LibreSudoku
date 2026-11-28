@@ -8,6 +8,7 @@ import com.kaajjo.libresudoku.core.Cell
 import com.kaajjo.libresudoku.core.Note
 import com.kaajjo.libresudoku.core.PreferencesConstants
 import com.kaajjo.libresudoku.core.audio.GameSoundEffect
+import com.kaajjo.libresudoku.core.cloud.CloudSyncRepository
 import com.kaajjo.libresudoku.core.qqwing.GameType
 import com.kaajjo.libresudoku.core.qqwing.QQWingController
 import com.kaajjo.libresudoku.core.qqwing.advanced_hint.AdvancedHint
@@ -67,7 +68,8 @@ class GameViewModel @Inject constructor(
     private val getBoardUseCase: GetBoardUseCase,
     themeSettingsManager: ThemeSettingsManager,
     savedStateHandle: SavedStateHandle,
-    private val getAllRecordsUseCase: GetAllRecordsUseCase
+    private val getAllRecordsUseCase: GetAllRecordsUseCase,
+    private val cloudSyncRepository: CloudSyncRepository
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(GameUiState())
     val uiState = _uiState.asStateFlow()
@@ -718,6 +720,11 @@ class GameViewModel @Inject constructor(
             )
             val daily = appSettingsManager.dailyChallengeEntry.first()
             if (daily?.second == request.board.uid) appSettingsManager.markDailyCompleted(daily.first)
+            // The repository launches supervised application-scope work. Network
+            // failures must never fail or roll back the local completion record.
+            try {
+                cloudSyncRepository.onGameCompleted(request.board, saved.timer.toMillis(), saved.mistakes, snapshot.hintsUsed)
+            } catch (_: Exception) { /* Offline play and saving remain independent. */ }
         }
     }
 

@@ -74,7 +74,8 @@ fun CollapsingTopAppBar(
 
     Surface(
         modifier = modifier,
-        color = containerColor.value
+        color = containerColor.value,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Layout(
             content = {

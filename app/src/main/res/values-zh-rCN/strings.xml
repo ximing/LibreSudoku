@@ -377,4 +377,45 @@
     <string name="advanced_hint_summary">实验性提示系统</string>
     <string name="hint_naked_single_title">唯一余数</string>
     <string name="hint_hidden_single_title">隐性唯一数</string>
+
+    <!-- Cloud accounts, sync and leaderboards -->
+    <string name="cloud_account_title">云端账号</string>
+    <string name="cloud_one_tap_login">一键快速登录</string>
+    <string name="cloud_one_tap_subtitle">无需输入密码，立即同步进度并参与全球排行榜</string>
+    <string name="cloud_login_tab">账号登录</string>
+    <string name="cloud_register_tab">注册账号</string>
+    <string name="cloud_username">用户名</string>
+    <string name="cloud_password">密码</string>
+    <string name="cloud_nickname">游戏昵称（可选）</string>
+    <string name="cloud_guest_badge">一键登录账号</string>
+    <string name="cloud_bind_account">绑定用户名与密码</string>
+    <string name="cloud_bind_subtitle">绑定后可在其他手机登录，保留全部进度与排名</string>
+    <string name="cloud_logout">退出登录</string>
+    <string name="cloud_edit_profile">修改昵称与头像</string>
+    <string name="cloud_server_url">服务器地址</string>
+    <string name="cloud_server_test">测试连接</string>
+    <string name="cloud_server_ok">连接正常</string>
+    <string name="cloud_server_failed">连接失败</string>
+    <string name="cloud_sync_title">云端存档</string>
+    <string name="cloud_sync_now">立即同步</string>
+    <string name="cloud_restore_now">从云端恢复</string>
+    <string name="cloud_last_synced">上次同步：%1$s</string>
+    <string name="cloud_never_synced">尚未同步</string>
+    <string name="cloud_sync_success">云端进度已同步</string>
+    <string name="cloud_sync_restored">已从云端恢复进度</string>
+    <string name="cloud_sync_conflict_title">云端存档冲突</string>
+    <string name="cloud_sync_conflict_desc">本机与云端均存在不同的存档进度，请选择要保留的版本：</string>
+    <string name="cloud_keep_local">保留本机并上传</string>
+    <string name="cloud_use_cloud">使用云端覆盖本机</string>
+    <string name="leaderboard_title">排行榜</string>
+    <string name="leaderboard_tab_daily">今日挑战</string>
+    <string name="leaderboard_tab_classic">最快纪录</string>
+    <string name="leaderboard_tab_streak">荣誉连胜</string>
+    <string name="leaderboard_my_rank">我的排名</string>
+    <string name="leaderboard_unranked">暂未上榜</string>
+    <string name="leaderboard_sign_in_cta">登录参与排行</string>
+    <string name="leaderboard_empty">暂无上榜记录，快来抢占榜首！</string>
+    <string name="leaderboard_players_count">%1$d 位玩家</string>
+    <string name="leaderboard_wins_label">%1$d 局通关</string>
+    <string name="leaderboard_daily_streak_label">每日连胜 %1$d 天</string>
 </resources>

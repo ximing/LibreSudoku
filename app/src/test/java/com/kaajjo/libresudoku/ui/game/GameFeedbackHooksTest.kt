@@ -68,7 +68,7 @@ class GameFeedbackHooksTest {
         val vm = GameViewModel(
             savedGameRepository, appSettings, recordRepository, UpdateBoardUseCase(boardRepository),
             GetBoardUseCase(boardRepository), themeSettings,
-            SavedStateHandle(mapOf("gameUid" to 42L, "playedBefore" to false)), GetAllRecordsUseCase(recordRepository)
+            SavedStateHandle(mapOf("gameUid" to 42L, "playedBefore" to false)), GetAllRecordsUseCase(recordRepository), io.mockk.mockk(relaxed = true)
         ).also(models::add)
         val effects = mutableListOf<GameUiSideEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effect.toList(effects) }
@@ -120,7 +120,7 @@ class GameFeedbackHooksTest {
         every { appSettings.soundEffectsEnabled } returns preference
         val live = GameViewModel(savedGameRepository, appSettings, recordRepository, UpdateBoardUseCase(boardRepository),
             GetBoardUseCase(boardRepository), themeSettings, SavedStateHandle(mapOf("gameUid" to 42L, "playedBefore" to false)),
-            GetAllRecordsUseCase(recordRepository)).also(models::add)
+            GetAllRecordsUseCase(recordRepository), io.mockk.mockk(relaxed = true)).also(models::add)
         val liveEffects = mutableListOf<GameUiSideEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { live.effect.toList(liveEffects) }
         live.sendEvent(GameUiEvent.ScreenResumed); runCurrent()

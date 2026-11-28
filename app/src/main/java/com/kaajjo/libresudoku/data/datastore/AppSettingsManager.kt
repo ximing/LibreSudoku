@@ -69,6 +69,17 @@ class AppSettingsManager(context: Context) {
         }
     }
 
+    /** Replaces a restored backup's daily state without retaining stale board IDs. */
+    suspend fun restoreDailyChallengeState(entry: Pair<String, Long>?, completedDates: Set<String>) {
+        require(entry == null || (isIsoDate(entry.first) && entry.second > 0L))
+        require(completedDates.all(::isIsoDate))
+        dataStore.edit { preferences ->
+            if (entry == null) preferences.remove(dailyChallengeEntryKey)
+            else preferences[dailyChallengeEntryKey] = "${entry.first}:${entry.second}"
+            preferences[dailyCompletedDatesKey] = completedDates.toSet()
+        }
+    }
+
     private fun isIsoDate(value: String): Boolean = try {
         LocalDate.parse(value).toString() == value
     } catch (_: DateTimeParseException) {

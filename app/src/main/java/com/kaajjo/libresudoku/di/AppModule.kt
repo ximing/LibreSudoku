@@ -3,6 +3,10 @@ package com.kaajjo.libresudoku.di
 import android.app.Application
 import android.content.Context
 import com.kaajjo.libresudoku.core.audio.GameSoundManager
+import com.kaajjo.libresudoku.core.cloud.CloudApiClient
+import com.kaajjo.libresudoku.core.cloud.CloudSettingsManager
+import com.kaajjo.libresudoku.core.cloud.CloudSyncRepository
+import com.kaajjo.libresudoku.core.cloud.RoomCloudLocalStore
 import com.kaajjo.libresudoku.data.database.AppDatabase
 import com.kaajjo.libresudoku.data.database.dao.BoardDao
 import com.kaajjo.libresudoku.data.database.dao.FolderDao
@@ -30,6 +34,20 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 class AppModule {
+
+    @Provides
+    @Singleton
+    fun provideCloudSettingsManager(@ApplicationContext context: Context) = CloudSettingsManager(context)
+
+    @Provides
+    @Singleton
+    fun provideCloudApiClient() = CloudApiClient()
+
+    @Provides
+    @Singleton
+    fun provideCloudSyncRepository(settings: CloudSettingsManager, api: CloudApiClient,
+        database: AppDatabase, appSettings: AppSettingsManager) =
+        CloudSyncRepository(settings, api, RoomCloudLocalStore(database, appSettings))
 
     @Provides
     @Singleton

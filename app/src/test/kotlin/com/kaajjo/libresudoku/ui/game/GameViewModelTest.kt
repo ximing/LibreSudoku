@@ -3,6 +3,7 @@ package com.kaajjo.libresudoku.ui.game
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.kaajjo.libresudoku.core.Note
+import com.kaajjo.libresudoku.core.cloud.CloudSyncRepository
 import com.kaajjo.libresudoku.core.qqwing.GameDifficulty
 import com.kaajjo.libresudoku.core.qqwing.GameType
 import com.kaajjo.libresudoku.core.qqwing.advanced_hint.AdvancedHintSettings
@@ -59,6 +60,7 @@ class GameViewModelTest {
     private val recordRepository = mockk<RecordRepository>(relaxed = true)
     private val appSettings = mockk<AppSettingsManager>()
     private val themeSettings = mockk<ThemeSettingsManager>()
+    private val cloudSyncRepository = mockk<CloudSyncRepository>(relaxed = true)
     private val viewModels = mutableListOf<GameViewModel>()
     private val savedGames = mutableListOf<SavedGame>()
     private var persistedGame: SavedGame? = null
@@ -213,12 +215,27 @@ class GameViewModelTest {
         assertEquals(1, savedGames.count { it.completed })
         coVerify(exactly = 1) { recordRepository.insert(any<Record>()) }
 
+        io.mockk.verify(exactly = 1) { cloudSyncRepository.onGameCompleted(any(), any(), any(), any()) }
+
         viewModel.sendEvent(GameUiEvent.NumberTapped(5))
         viewModel.sendEvent(GameUiEvent.CellTapped(0, 0))
         viewModel.sendEvent(GameUiEvent.ToolbarClicked(ToolBarItem.Undo))
         runCurrent()
         assertEquals(SOLUTION, persistedGame?.currentBoard)
         assertEquals(1, savedGames.count { it.completed })
+        coVerify(exactly = 1) { recordRepository.insert(any<Record>()) }
+    }
+
+    @Test
+    fun `cloud scheduling failure cannot fail a completed local save`() = runGameTest {
+        coEvery { boardRepository.get(BOARD_ID) } returns board(emptyCells = 1)
+        every { cloudSyncRepository.onGameCompleted(any(), any(), any(), any()) } throws IllegalStateException("Offline")
+        val viewModel = loadedGame()
+        viewModel.sendEvent(GameUiEvent.CellTapped(0, 0))
+        viewModel.sendEvent(GameUiEvent.NumberTapped(5))
+        runCurrent()
+        assertEquals(SOLUTION, persistedGame?.currentBoard)
+        assertEquals(true, persistedGame?.completed)
         coVerify(exactly = 1) { recordRepository.insert(any<Record>()) }
     }
 
@@ -534,7 +551,8 @@ class GameViewModelTest {
         getBoardUseCase = GetBoardUseCase(boardRepository),
         themeSettingsManager = themeSettings,
         savedStateHandle = SavedStateHandle(mapOf("gameUid" to BOARD_ID, "playedBefore" to playedBefore)),
-        getAllRecordsUseCase = GetAllRecordsUseCase(recordRepository)
+        getAllRecordsUseCase = GetAllRecordsUseCase(recordRepository),
+        cloudSyncRepository = cloudSyncRepository
     ).also(viewModels::add)
 
     private fun stubSettings(settings: GameSettings) {

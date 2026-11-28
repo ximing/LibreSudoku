@@ -404,4 +404,45 @@
     <string name="generation_save_error_message">The puzzle is ready, but couldn’t be saved</string>
     <string name="generation_retry">Try again</string>
     <string name="generation_saved_progress">Puzzles already added to the folder will be kept</string>
+
+    <!-- Cloud accounts, sync and leaderboards -->
+    <string name="cloud_account_title">Cloud Account</string>
+    <string name="cloud_one_tap_login">One-Tap Login</string>
+    <string name="cloud_one_tap_subtitle">Start syncing progress and joining leaderboards instantly</string>
+    <string name="cloud_login_tab">Sign in</string>
+    <string name="cloud_register_tab">Create account</string>
+    <string name="cloud_username">Username</string>
+    <string name="cloud_password">Password</string>
+    <string name="cloud_nickname">Nickname (optional)</string>
+    <string name="cloud_guest_badge">Quick Account</string>
+    <string name="cloud_bind_account">Bind Username &amp; Password</string>
+    <string name="cloud_bind_subtitle">Sign in on other devices while keeping all progress</string>
+    <string name="cloud_logout">Sign out</string>
+    <string name="cloud_edit_profile">Edit profile</string>
+    <string name="cloud_server_url">Server address</string>
+    <string name="cloud_server_test">Test connection</string>
+    <string name="cloud_server_ok">Connected</string>
+    <string name="cloud_server_failed">Connection failed</string>
+    <string name="cloud_sync_title">Cloud Sync</string>
+    <string name="cloud_sync_now">Sync now</string>
+    <string name="cloud_restore_now">Restore from cloud</string>
+    <string name="cloud_last_synced">Last synced: %1$s</string>
+    <string name="cloud_never_synced">Not synced yet</string>
+    <string name="cloud_sync_success">Cloud progress synced</string>
+    <string name="cloud_sync_restored">Restored progress from cloud</string>
+    <string name="cloud_sync_conflict_title">Cloud Save Conflict</string>
+    <string name="cloud_sync_conflict_desc">Both this device and the cloud have saved progress. Choose which one to keep:</string>
+    <string name="cloud_keep_local">Keep local &amp; upload</string>
+    <string name="cloud_use_cloud">Use cloud save</string>
+    <string name="leaderboard_title">Leaderboard</string>
+    <string name="leaderboard_tab_daily">Daily</string>
+    <string name="leaderboard_tab_classic">Fastest</string>
+    <string name="leaderboard_tab_streak">Streaks</string>
+    <string name="leaderboard_my_rank">Your rank</string>
+    <string name="leaderboard_unranked">Not ranked yet</string>
+    <string name="leaderboard_sign_in_cta">Sign in to join</string>
+    <string name="leaderboard_empty">No scores yet — be the first!</string>
+    <string name="leaderboard_players_count">%1$d players</string>
+    <string name="leaderboard_wins_label">%1$d wins</string>
+    <string name="leaderboard_daily_streak_label">%1$d-day daily</string>
 </resources>

@@ -70,6 +70,7 @@ aboutLibraries {
 }
 
 dependencies {
+    implementation(libs.okhttp)
     implementation(libs.core.ktx)
     implementation(libs.lifecycle.runtime.ktx)
     implementation(libs.lifecycle.runtime.compose)
@@ -84,6 +85,7 @@ dependencies {
     debugImplementation(libs.ui.tooling)
     debugImplementation(libs.ui.test.manifest)
     testImplementation(libs.junit)
+    testImplementation(libs.mockwebserver)
     testImplementation(libs.kxml2)
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
