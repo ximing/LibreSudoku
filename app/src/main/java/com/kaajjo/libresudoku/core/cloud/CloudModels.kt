@@ -14,7 +14,8 @@ val CloudJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicit
 
 @Serializable
 data class CloudUser(val id: String, val username: String? = null, val displayName: String,
-    val avatarSeed: Int = 0, val isGuest: Boolean = false, val createdAt: String = "")
+    val avatarSeed: Int = 0, val isGuest: Boolean = false, val createdAt: String = "",
+    val oidcLinked: Boolean = false, val hasPassword: Boolean = false)
 typealias UserDto = CloudUser
 
 @Serializable
@@ -35,6 +36,21 @@ data class UpdateProfileRequest(val displayName: String? = null, val avatarSeed:
 data class RefreshTokenRequest(val refreshToken: String)
 @Serializable
 data class HealthResponse(val status: String)
+
+@Serializable
+data class OidcStatusResponse(val enabled: Boolean = false)
+@Serializable
+data class OidcMobileStartRequest(val mode: String, val appChallenge: String, val deviceName: String)
+@Serializable
+data class OidcMobileStartResponse(val authorizeUrl: String)
+@Serializable
+data class OidcMobileExchangeRequest(val ticket: String, val appVerifier: String, val deviceName: String)
+
+/** The verifier stays in DataStore; only the public challenge reaches the UI. */
+data class OidcPendingAuth(val authorizeUrl: String, val mode: String, val appChallenge: String)
+internal data class StoredOidcAuth(val verifier: String, val mode: String, val baseUrl: String, val userId: String?)
+enum class OidcFailure { CANCELLED, INVALID_CALLBACK, NO_PENDING_AUTH, SESSION_CHANGED }
+class OidcAuthException(val reason: OidcFailure) : Exception(reason.name)
 
 @Serializable
 data class CloudSnapshotDto(val exists: Boolean = false, val revision: Long = 0, val schemaVersion: Int = 1,

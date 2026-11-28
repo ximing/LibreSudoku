@@ -61,6 +61,11 @@ open class CloudApiClient(private val client: OkHttpClient = OkHttpClient.Builde
     }
 
     open suspend fun checkHealth(baseUrl: String): Boolean = request<HealthResponse>(baseUrl, "/health").status == "ok"
+    open suspend fun getOidcStatus(baseUrl: String): OidcStatusResponse = request(baseUrl, "/api/auth/oidc/status")
+    open suspend fun startMobileOidc(baseUrl: String, body: OidcMobileStartRequest, token: String? = null): OidcMobileStartResponse =
+        request(baseUrl, "/api/auth/oidc/mobile/start", "POST", token, { CloudJson.encodeToString(body) })
+    open suspend fun exchangeMobileOidc(baseUrl: String, body: OidcMobileExchangeRequest): AuthResponse =
+        request(baseUrl, "/api/auth/oidc/mobile/exchange", "POST", body = { CloudJson.encodeToString(body) })
     open suspend fun oneTapLogin(baseUrl: String, body: OneTapLoginRequest): AuthResponse = request(baseUrl, "/api/v1/auth/one-tap", "POST", body = { CloudJson.encodeToString(body) })
     open suspend fun register(baseUrl: String, body: RegisterRequest): AuthResponse = request(baseUrl, "/api/v1/auth/register", "POST", body = { CloudJson.encodeToString(body) })
     open suspend fun login(baseUrl: String, body: LoginRequest): AuthResponse = request(baseUrl, "/api/v1/auth/login", "POST", body = { CloudJson.encodeToString(body) })

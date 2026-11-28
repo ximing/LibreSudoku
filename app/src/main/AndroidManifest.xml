@@ -28,6 +28,7 @@
             android:name=".MainActivity"
             android:configChanges="locale|layoutDirection"
             android:exported="true"
+            android:launchMode="singleTop"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.LibreSudoku">
             <intent-filter>
@@ -45,6 +46,12 @@
                 <data android:pathPattern=".\\*.sdm" />
                 <data android:pathPattern=".\\*.opensudoku" />
                 <data android:pathPattern=".\\*.1gsudoku" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="libresudoku" android:host="oidc" android:pathPrefix="/callback" />
             </intent-filter>
 
             <meta-data

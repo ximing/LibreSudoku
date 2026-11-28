@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,10 +27,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navOptions
 import com.kaajjo.libresudoku.core.PreferencesConstants
+import com.kaajjo.libresudoku.core.cloud.OidcCallbackBus
 import com.kaajjo.libresudoku.core.utils.GlobalExceptionHandler
 import com.kaajjo.libresudoku.data.datastore.AppSettingsManager
 import com.kaajjo.libresudoku.data.datastore.ThemeSettingsManager
 import com.kaajjo.libresudoku.destinations.HomeScreenDestination
+import com.kaajjo.libresudoku.destinations.AccountScreenDestination
 import com.kaajjo.libresudoku.destinations.ImportFromFileScreenDestination
 import com.kaajjo.libresudoku.destinations.WelcomeScreenDestination
 import com.kaajjo.libresudoku.ui.app_crash.CrashActivity
@@ -53,8 +57,32 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var settings: AppSettingsManager
 
+    private var oidcHandoff by mutableStateOf(false)
+    private var importHandoff by mutableStateOf<Intent?>(null)
+    private var receivedOidc = false
+
+    private fun forwardOidc(intent: Intent?): Boolean {
+        val uri = intent?.data ?: return false
+        if (!OidcCallbackBus.accepts(uri)) return false
+        receivedOidc = true
+        oidcHandoff = true
+        OidcCallbackBus.publish(uri)
+        // Do not replay a consumed ticket when Android recreates this activity.
+        intent.data = null
+        return true
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (!forwardOidc(intent) && intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "content") {
+            importHandoff = intent
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        forwardOidc(intent)
         enableEdgeToEdge()
         if (!BuildConfig.DEBUG) {
             GlobalExceptionHandler.initialize(applicationContext, CrashActivity::class.java)
@@ -82,8 +110,21 @@ class MainActivity : AppCompatActivity() {
                 paletteStyle = paletteStyle
             ) {
                 val navController = rememberNavController()
+                val oidcCallback by OidcCallbackBus.pending.collectAsStateWithLifecycle()
+                LaunchedEffect(oidcHandoff, oidcCallback) {
+                    if (oidcHandoff || oidcCallback != null) {
+                        navController.navigate(AccountScreenDestination.route) { launchSingleTop = true }
+                        oidcHandoff = false
+                    }
+                }
+                LaunchedEffect(importHandoff) {
+                    importHandoff?.data?.let { uri ->
+                        navController.navigate(ImportFromFileScreenDestination(fileUri = uri.toString(), fromDeepLink = true).route)
+                        importHandoff = null
+                    }
+                }
                 LaunchedEffect(firstLaunch) {
-                    if (firstLaunch) {
+                    if (firstLaunch && !receivedOidc) {
                         navController.navigate(
                             route = WelcomeScreenDestination.route,
                             navOptions = navOptions {

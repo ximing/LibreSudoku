@@ -1,6 +1,8 @@
 package com.kaajjo.libresudoku.ui.cloud
 
 import android.text.format.DateUtils
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -102,6 +104,14 @@ fun AccountScreen(viewModel: AccountViewModel = hiltViewModel(), navigator: Dest
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     var restoreDialog by rememberSaveable { mutableStateOf(false) }
+    val browserTarget = viewModel.oidcBrowserTarget
+    LaunchedEffect(browserTarget) {
+        browserTarget?.let { target ->
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.authorizeUrl))) }
+                .onSuccess { viewModel.browserOpened() }
+                .onFailure { viewModel.browserUnavailable(target) }
+        }
+    }
     LaunchedEffect(viewModel) {
         viewModel.notices.collect { notice ->
             val message = notice.detail ?: context.getString(notice.resource) + if (notice.success) " ✓" else ""
@@ -135,9 +145,18 @@ fun AccountScreen(viewModel: AccountViewModel = hiltViewModel(), navigator: Dest
                             item {
                                 AccountCard {
                                     Icon(Icons.Rounded.CloudDone, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
-                                    Text(stringResource(R.string.cloud_one_tap_subtitle), style = MaterialTheme.typography.bodyLarge)
-                                    AccountAction(stringResource(R.string.cloud_one_tap_login), viewModel.busy, viewModel::oneTapLogin) {
+                                    Text(stringResource(if (viewModel.oidcEnabled) R.string.cloud_oidc_login_subtitle else R.string.cloud_one_tap_subtitle), style = MaterialTheme.typography.bodyLarge)
+                                    AccountAction(
+                                        stringResource(if (viewModel.oidcEnabled) R.string.cloud_oidc_login else R.string.cloud_one_tap_login),
+                                        viewModel.busy,
+                                        { if (viewModel.oidcEnabled) viewModel.startOidc() else viewModel.oneTapLogin() }
+                                    ) {
                                         Icon(Icons.Rounded.Bolt, null, Modifier.size(20.dp))
+                                    }
+                                    if (viewModel.oidcEnabled) {
+                                        FilledTonalButton(onClick = viewModel::oneTapLogin, enabled = !viewModel.busy, modifier = Modifier.fillMaxWidth()) {
+                                            Text(stringResource(R.string.cloud_guest_quick_login))
+                                        }
                                     }
                                 }
                             }
@@ -265,6 +284,17 @@ private fun ProfileCard(user: CloudUser, viewModel: AccountViewModel) {
             }
             IconButton(onClick = { viewModel.clearError(); viewModel.editProfileDialog = true }, enabled = !viewModel.busy) {
                 Icon(Icons.Rounded.Edit, stringResource(R.string.cloud_edit_profile))
+            }
+        }
+        if (user.oidcLinked) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                Text(stringResource(R.string.cloud_oidc_linked_badge), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        } else if (viewModel.oidcEnabled) {
+            Text(stringResource(R.string.cloud_oidc_bind_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AccountAction(stringResource(R.string.cloud_oidc_bind), viewModel.busy, { viewModel.startOidc("bind") }) {
+                Icon(Icons.Rounded.Bolt, null, Modifier.size(20.dp))
             }
         }
         if (user.isGuest) {

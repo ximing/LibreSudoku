@@ -20,6 +20,38 @@ class CloudApiClientTest {
     @After fun cleanup() { server.shutdown() }
     private fun respond() { server.enqueue(MockResponse().setResponseCode(status).setHeader("Content-Type","application/json").setBody(response)) }
 
+    @Test fun oidcStatusStartAndExchangeUseTheMobileContract() = runBlocking {
+        val api = CloudApiClient()
+        response = """{"enabled":true}"""
+        respond()
+        assertTrue(api.getOidcStatus(base).enabled)
+        assertEquals("/api/auth/oidc/status", server.takeRequest().path)
+        response = """{"authorizeUrl":"https://auth.example/authorize"}"""
+        respond()
+        api.startMobileOidc(base, OidcMobileStartRequest("login", "challenge", "Phone"))
+        val login = server.takeRequest()
+        assertEquals("/api/auth/oidc/mobile/start", login.path)
+        assertNull(login.getHeader("Authorization"))
+        assertEquals(OidcMobileStartRequest("login", "challenge", "Phone"), CloudJson.decodeFromString<OidcMobileStartRequest>(login.body.readUtf8()))
+        respond()
+        api.startMobileOidc(base, OidcMobileStartRequest("bind", "challenge", "Phone"), "access")
+        assertEquals("Bearer access", server.takeRequest().getHeader("Authorization"))
+        response = """{"accessToken":"access","refreshToken":"refresh","user":{"id":"u","displayName":"Player","oidcLinked":true,"hasPassword":true}}"""
+        respond()
+        val result = api.exchangeMobileOidc(base, OidcMobileExchangeRequest("ticket", "verifier", "Phone"))
+        val exchange = server.takeRequest()
+        assertEquals("/api/auth/oidc/mobile/exchange", exchange.path)
+        assertNull(exchange.getHeader("Authorization"))
+        assertEquals(OidcMobileExchangeRequest("ticket", "verifier", "Phone"), CloudJson.decodeFromString<OidcMobileExchangeRequest>(exchange.body.readUtf8()))
+        assertTrue(result.user.oidcLinked)
+        assertTrue(result.user.hasPassword)
+    }
+    @Test fun legacyUserResponsesRemainCompatibleWithoutOidcFields() {
+        val user = CloudJson.decodeFromString<CloudUser>("""{"id":"old","displayName":"Guest"}""")
+        assertFalse(user.oidcLinked)
+        assertFalse(user.hasPassword)
+    }
+
     @Test fun requestSerializesCamelCaseOmitsNullsAndAcceptsRegister201() = runBlocking {
         status=201
         response="""{"accessToken":"access","refreshToken":"refresh","expiresInSec":900,"user":{"id":"u","displayName":"Player","isGuest":false,"avatarSeed":2,"createdAt":"now"},"futureField":true}"""

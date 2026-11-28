@@ -30,6 +30,44 @@ class CloudSettingsManager internal constructor(private val store: DataStore<Pre
     private val timeKey = longPreferencesKey("last_synced_at")
     private val scoresKey = stringPreferencesKey("pending_scores")
     private val scoresOwnerKey = stringPreferencesKey("pending_scores_owner")
+    private val oidcVerifierKey = stringPreferencesKey("pending_oidc_verifier")
+    private val oidcModeKey = stringPreferencesKey("pending_oidc_mode")
+    private val oidcBaseKey = stringPreferencesKey("pending_oidc_base_url")
+    private val oidcUserKey = stringPreferencesKey("pending_oidc_user_id")
+
+    private fun pendingOidc(p: Preferences): StoredOidcAuth? {
+        val verifier = p[oidcVerifierKey] ?: return null
+        val mode = p[oidcModeKey] ?: return null
+        val base = p[oidcBaseKey] ?: return null
+        return StoredOidcAuth(verifier, mode, base, p[oidcUserKey])
+    }
+    internal val pendingOidcAuth = store.data.map(::pendingOidc)
+    val pendingOidcVerifier = pendingOidcAuth.map { it?.verifier }
+    val pendingOidcMode = pendingOidcAuth.map { it?.mode }
+
+    private fun clearOidc(p: androidx.datastore.preferences.core.MutablePreferences) {
+        p.remove(oidcVerifierKey); p.remove(oidcModeKey); p.remove(oidcBaseKey); p.remove(oidcUserKey)
+    }
+    internal suspend fun savePendingOidc(auth: StoredOidcAuth) {
+        store.edit { p ->
+            check((p[baseKey] ?: DEFAULT_SERVER_URL) == auth.baseUrl && decode<CloudUser>(p[userKey])?.id == auth.userId)
+            p[oidcVerifierKey] = auth.verifier; p[oidcModeKey] = auth.mode; p[oidcBaseKey] = auth.baseUrl
+            auth.userId?.let { p[oidcUserKey] = it } ?: p.remove(oidcUserKey)
+        }
+    }
+    internal suspend fun clearPendingOidc(expected: StoredOidcAuth) {
+        store.edit { if (pendingOidc(it) == expected) clearOidc(it) }
+    }
+    internal suspend fun completePendingOidc(expected: StoredOidcAuth, auth: AuthResponse): Boolean {
+        var saved = false
+        store.edit { p ->
+            if (pendingOidc(p) == expected && (p[baseKey] ?: DEFAULT_SERVER_URL) == expected.baseUrl &&
+                decode<CloudUser>(p[userKey])?.id == expected.userId) {
+                applyAuth(p, auth); clearOidc(p); saved = true
+            }
+        }
+        return saved
+    }
 
     private inline fun <reified T> decode(value: String?): T? = value?.let { runCatching { CloudJson.decodeFromString<T>(it) }.getOrNull() }
     internal val stored: Flow<StoredCloudSettings> = store.data.map { p -> StoredCloudSettings(p[baseKey] ?: DEFAULT_SERVER_URL,
@@ -50,6 +88,7 @@ class CloudSettingsManager internal constructor(private val store: DataStore<Pre
                 // Never forward one server's credentials, revisions or score queue to another.
                 p.remove(accessKey); p.remove(refreshKey); p.remove(userKey)
                 p.remove(revisionKey); p.remove(timeKey); p.remove(scoresKey); p.remove(scoresOwnerKey)
+                clearOidc(p)
             }
             p[baseKey] = normalized
         }
@@ -72,7 +111,7 @@ class CloudSettingsManager internal constructor(private val store: DataStore<Pre
         p[accessKey] = auth.accessToken; p[refreshKey] = auth.refreshToken
         p[userKey] = CloudJson.encodeToString(auth.user)
     }
-    suspend fun saveAuthSession(auth: AuthResponse) { store.edit { applyAuth(it, auth) } }
+    suspend fun saveAuthSession(auth: AuthResponse) { store.edit { applyAuth(it, auth); clearOidc(it) } }
 
     /** Compare-and-set prevents an in-flight refresh from reviving a logged-out session. */
     internal suspend fun rotateIfCurrent(baseUrl: String, access: String, auth: AuthResponse): Boolean {
@@ -86,6 +125,7 @@ class CloudSettingsManager internal constructor(private val store: DataStore<Pre
         store.edit { p ->
             if ((p[baseKey] ?: DEFAULT_SERVER_URL) == baseUrl && p[accessKey] == access) {
                 p.remove(accessKey); p.remove(refreshKey); p.remove(userKey); p.remove(revisionKey); p.remove(timeKey)
+                clearOidc(p)
             }
         }
     }
@@ -93,7 +133,7 @@ class CloudSettingsManager internal constructor(private val store: DataStore<Pre
         store.edit { p -> if (decode<CloudUser>(p[userKey])?.id == user.id) p[userKey] = CloudJson.encodeToString(user) }
     }
     suspend fun clearAuthSession() {
-        store.edit { p -> p.remove(accessKey); p.remove(refreshKey); p.remove(userKey); p.remove(revisionKey); p.remove(timeKey) }
+        store.edit { p -> p.remove(accessKey); p.remove(refreshKey); p.remove(userKey); p.remove(revisionKey); p.remove(timeKey); clearOidc(p) }
     }
     suspend fun saveSyncMeta(revision: Long, syncedAtEpochMs: Long) {
         require(revision >= 0 && syncedAtEpochMs >= 0)

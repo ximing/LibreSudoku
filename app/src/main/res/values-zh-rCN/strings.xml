@@ -418,4 +418,15 @@
     <string name="leaderboard_players_count">%1$d 位玩家</string>
     <string name="leaderboard_wins_label">%1$d 局通关</string>
     <string name="leaderboard_daily_streak_label">每日连胜 %1$d 天</string>
+    <string name="cloud_oidc_login">使用统一账号一键登录</string>
+    <string name="cloud_oidc_login_subtitle">使用 Aimo 统一账号一键登录，跨应用同步进度与排行榜</string>
+    <string name="cloud_guest_quick_login">游客快速体验</string>
+    <string name="cloud_oidc_linked_badge">已关联统一账号</string>
+    <string name="cloud_oidc_bind">关联统一账号</string>
+    <string name="cloud_oidc_bind_subtitle">关联 Aimo 统一账号，保留当前进度并跨应用同步</string>
+    <string name="cloud_oidc_success">统一账号关联成功</string>
+    <string name="cloud_oidc_cancelled">已取消登录，当前进度已保留</string>
+    <string name="cloud_oidc_expired">本次登录已失效，请重新发起登录</string>
+    <string name="cloud_oidc_failed">统一账号登录失败，请重试</string>
+    <string name="cloud_oidc_browser_unavailable">无法打开浏览器，请安装浏览器或使用其他登录方式</string>
 </resources>

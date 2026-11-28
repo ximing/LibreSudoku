@@ -445,4 +445,15 @@
     <string name="leaderboard_players_count">%1$d players</string>
     <string name="leaderboard_wins_label">%1$d wins</string>
     <string name="leaderboard_daily_streak_label">%1$d-day daily</string>
+    <string name="cloud_oidc_login">Sign in with Aimo SSO</string>
+    <string name="cloud_oidc_login_subtitle">One-tap sign in with your shared Aimo account across apps</string>
+    <string name="cloud_guest_quick_login">Quick guest start</string>
+    <string name="cloud_oidc_linked_badge">Aimo account linked</string>
+    <string name="cloud_oidc_bind">Link Aimo account</string>
+    <string name="cloud_oidc_bind_subtitle">Keep your progress and connect your shared Aimo account</string>
+    <string name="cloud_oidc_success">Aimo account connected</string>
+    <string name="cloud_oidc_cancelled">Sign-in cancelled. Your progress is safe.</string>
+    <string name="cloud_oidc_expired">This sign-in has expired. Please start again.</string>
+    <string name="cloud_oidc_failed">Could not complete Aimo sign-in. Please try again.</string>
+    <string name="cloud_oidc_browser_unavailable">No browser is available. Install a browser or use another sign-in option.</string>
 </resources>

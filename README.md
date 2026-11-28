@@ -1,92 +1,112 @@
+# LibreSudoku
 
-<div align="center">
+**A calm, tactile Sudoku game for Android — offline first, connected when you choose.**
 
-# Libre-Sudoku
-<div>
-  <img src="https://m3-markdown-badges.vercel.app/stars/4/2/kaajjo/libresudoku">
-  <img src="https://m3-markdown-badges.vercel.app/issues/4/2/kaajjo/libresudoku">
-</div>
-<div>
-  <img src="https://ziadoua.github.io/m3-Markdown-Badges/badges/Android/android1.svg">
-  <img src="https://ziadoua.github.io/m3-Markdown-Badges/badges/Kotlin/kotlin1.svg">
-  <img src="https://ziadoua.github.io/m3-Markdown-Badges/badges/Weblate/weblate1.svg">
-  <img src="https://ziadoua.github.io/m3-Markdown-Badges/badges/LicenceGPLv3/licencegplv31.svg">
-</div>
+LibreSudoku combines a boutique tabletop interface with classic and Killer puzzles, daily challenges, and optional cloud progress and global leaderboards. Built with Kotlin, Jetpack Compose, and Material 3, it continues the open-source work of [kaajjo/Libre-Sudoku](https://github.com/kaajjo/Libre-Sudoku).
 
+**中文简介：** LibreSudoku 是一款离线优先的开源安卓数独游戏。全屏游戏大厅、陶瓷棋盘与立体按键，搭配每日挑战、解题教学和可关闭的桌游音效；可选用 Aimo 统一账号、游客或用户名密码登录，同步进度并参与全球排行榜。支持普通与杀手数独、6×6 / 9×9 / 12×12 棋盘、四档难度，以及浅色、深色和 AMOLED 主题。
 
-<div>
-  <a href="https://f-droid.org/en/packages/com.kaajjo.libresudoku/">
-    <img src="https://f-droid.org/badge/get-it-on.png" height="100">
-  </a>
-  <a href="https://www.openapk.net/libresudoku/com.kaajjo.libresudoku/">
-    <img src="https://www.openapk.net/images/openapk-badge.png" height=100>
-  </a>
-  <a href="https://www.androidfreeware.net/download-libresudoku-apk.html">
-    <img src="https://www.androidfreeware.net/images/androidfreeware-badge.png" height=100>
-  </a>
-  <a href="https://www.rustore.ru/catalog/app/com.kaajjo.libresudoku">
-    <img src="https://www.rustore.ru/help/icons/logo-color-dark.svg" height=90>
-</div>
+## Play at your own pace
 
-[![F-Droid](https://img.shields.io/f-droid/v/com.kaajjo.libresudoku?color=green&label=F-Droid&logo=f-droid)](https://f-droid.org/en/packages/com.kaajjo.libresudoku)
-[![GitHub Latest Release](https://img.shields.io/github/v/release/kaajjo/libre-sudoku?label=Release&logo=GitHub)](https://github.com/kaajjo/Libre-Sudoku/releases/latest)
-![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/kaajjo/libresudoku/total?style=flat&logo=GitHub&logoColor=FFFFFF&label=Downloads&link=https%3A%2F%2Fgithub.com%2Fkaajjo%2FLibre-Sudoku%2Freleases)
-[![Translation status](https://hosted.weblate.org/widgets/libresudoku/-/svg-badge.svg)](https://hosted.weblate.org/engage/libresudoku/)
+- **Classic & Killer Sudoku:** 6×6, 9×9, and 12×12 boards with Easy, Moderate, Hard, and Challenge difficulty. Classic generation uses DLX uniqueness checks and a versioned logical rating policy.
+- **Daily challenge:** a deterministic, date-seeded 9×9 puzzle, a live progress card, and daily streak tracking.
+- **Tools for learning:** notes, undo/redo, hints, technique tutorials, custom puzzle creation, and puzzle-file import/export.
+- **Your puzzle library:** resume unfinished games, organize folders, review game history, and track completion counts, times, and win streaks.
 
-</div>
+## A little game craft
 
-![LibreSudoku Banner](https://github.com/kaajjo/Libre-Sudoku/assets/87094439/20b710de-4074-4e2e-8b94-04b55507874f")
-Open Source sudoku application designed to be as user friendly and customizable as possible \
-Built with [Jetpack Compose](https://developer.android.com/jetpack/compose) and [Material3](https://m3.material.io/)
+The tab-free, full-screen lobby puts your current puzzle and Play controls first. The ceramic tabletop board has alternating box shading (3×3 boxes on a classic 9×9 board), sculpted 3D keycaps, tactile buttons, and carefully spaced typography.
 
+Monet dynamic color, custom palettes, and Light / Dark / AMOLED themes carry through the lobby, board, sheets, and account screens. Adaptive board sizing keeps play controls stable and the game stage free of scrolling on supported phone and wide foldable viewports, including the 1.4:1 HUAWEI Pura X Max. Small screens and larger text retain scrollable supporting screens.
 
-## 📱 Screenshots 
-<div>
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="25%" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="25%" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="25%" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="25%" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" width="25%" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.jpg" width="25%" />
-</div>
+Completing a row, column, or box sends a light-wave shimmer across the board. Digits spring into place; mistakes shake the affected cell and heart; wins bring celebratory confetti. Bespoke tabletop sound effects can be turned off in Gameplay settings.
 
-## 💡 Features
-- 6x6, 9x9, and 12x12 sudoku boards with 4 difficulty levels
-- Countless customization options
-- Advanced statistics and game history - previous games list, best and average times for each mode, win streak and percentage
-- Saves. You can continue any unfinished game and start a new one whenever you want
-- Tutorials for playing techniques
-- Create your own sudoku puzzles!
-- Import custom sudoku files
+## Optional cloud, Aimo SSO & leaderboards
 
-## Updates
-Install updates through your app store or download a new release from GitHub.
-The app does not check for updates, download APKs, or request internet access.
+Everyday play and local saves work without an account or connection. Cloud features connect to **[shudu.aimo.plus](https://shudu.aimo.plus)** by default; the Account screen also accepts your own server address.
 
-## Future plans
-- Better hint system (explain the next move instead of just revealing the value)
-- Complete set of sudoku technique tutorials
-- Custom sudoku from gallery or camera picture
-- More customization options (customize anything that can be customized🔥)
+Choose the sign-in method that suits you:
 
-## Generator and logical rating
+- **Aimo SSO:** one tap opens your browser for the shared Keycloak-backed Aimo account. Existing guest or password accounts can link Aimo while keeping their progress.
+- **Quick guest start:** create or restore a device-linked guest account without a password.
+- **Username & password:** register, sign in, or bind credentials to a guest account.
 
-The classic generator uses DLX uniqueness checks and a versioned logical rating policy.
+Aimo sign-in appears when the selected server advertises OIDC support. Servers without OIDC continue to offer guest and password login. The Android app uses a random PKCE verifier and a SHA-256 challenge, persists the pending handoff across process recreation, and exchanges a short-lived callback ticket. No OIDC client secret belongs in the APK.
 
-## 🌍 Translation
-You can help to translate LibreSudoku into your language at [Hosted Weblate](https://hosted.weblate.org/engage/libresudoku/)\
-[![Translation status](https://hosted.weblate.org/widgets/libresudoku/-/multi-auto.svg)](https://hosted.weblate.org/engage/libresudoku/)
+Cloud backup and restore include puzzles, saves, folders, records, and daily challenge state. Revision-based optimistic locking surfaces conflicts so you can choose which copy to keep. Daily, Fastest, and Streak leaderboards show global standings and your rank.
+
+**Privacy & connectivity:** local Room storage and DataStore remain the foundation. Internet access is used for optional account, sync, and leaderboard requests; browser SSO also contacts the identity provider. Signing in attempts a sync, and cloud play can submit eligible scores. Review the server you choose before uploading your progress. The app does not check for app updates or download APKs.
+
+## Project map
+
+| Path | Responsibility |
+| --- | --- |
+| `app/` | Android app: Compose screens, Hilt ViewModels, navigation |
+| `app/src/main/java/com/kaajjo/libresudoku/core/` | Puzzle generation/rating, daily challenges, cloud API and sync policy |
+| `app/src/main/java/com/kaajjo/libresudoku/data/` | Room database, repositories, DataStore preferences |
+| `app/src/main/java/com/kaajjo/libresudoku/ui/` | Game lobby, board, account, leaderboards, learning and settings |
+| `app/src/test/` | Generator, daily challenge, persistence and cloud regression tests |
+| `Color-Picker/` | Compose color picker module |
+| `server/` | Optional Node.js / Fastify / PostgreSQL cloud backend |
+| `.github/workflows/` | Android automation and server container publishing |
+
+The Android app uses Kotlin coroutines and reactive state flows, Room for puzzles and game records, DataStore for preferences and cloud session state, OkHttp for HTTP, and MaterialKolor for theme palettes. The optional backend is independent of the Android build.
+
+## Build Android
+
+Requirements: **JDK 17**, an Android SDK with **API 35**, and Android Studio or the command-line SDK tools. The app supports **Android 8.0 / API 26 and newer**.
+
+```sh
+git clone https://github.com/ximing/LibreSudoku.git
+cd LibreSudoku
+# Point ANDROID_HOME at your Android SDK, or set sdk.dir in local.properties.
+./gradlew assembleDebug testDebugUnitTest
+```
+
+The debug APK is written to `app/build/outputs/apk/debug/`. For a quick compilation and test pass:
+
+```sh
+./gradlew compileDebugKotlin testDebugUnitTest
+```
+
+Open the repository in Android Studio to run the app on an emulator or device. No cloud server, OIDC configuration, or account is required to build or play locally.
+
+## Run your own cloud server
+
+The backend requires **Node.js 22+**, **pnpm 10.30.3**, and PostgreSQL. Use a dedicated application database role and supply your own runtime secrets.
+
+```sh
+cd server
+corepack enable
+pnpm install --frozen-lockfile
+cp .env.example .env
+# Set DATABASE_URL and a strong JWT_SECRET in .env.
+pnpm migrate
+pnpm dev
+```
+
+The development API listens on port **3020** by default. Set the reachable server URL in the Android Account screen, then test the connection. Use HTTPS for public deployments.
+
+Production Docker Compose runs the migration job before the API and defaults to host port **13017**. The [server image workflow](.github/workflows/server-docker-build.yml) publishes `ghcr.io/<owner>/libresudoku-server` images through GitHub Actions, with stable/latest, SHA, branch, and version tags.
+
+See **[server/README.md](server/README.md)** for environment variables, database setup, Docker deployment, migrations, health checks, and API details. Configure Keycloak/OIDC on the backend and its identity provider for SSO; the browser handoff returns to Android at `libresudoku://oidc/callback`. The server's `/api/auth/oidc/status` response controls whether the app offers SSO.
+
+## Contributing & translations
+
+Bug reports, accessibility improvements, puzzle tests, and translations are welcome. Run the Android unit tests before submitting code changes. Server work has its own typecheck, tests, and build commands documented in [server/README.md](server/README.md).
+
+Translations are coordinated through [Hosted Weblate](https://hosted.weblate.org/engage/libresudoku/). New user-facing text should use Android string resources.
 
 ## Credits
-This project uses a modified version of [QQWing](https://github.com/stephenostermiller/qqwing) - sudoku puzzle generator and solver\
 
-† [Tachiyomi](https://github.com/tachiyomiorg/tachiyomi)
-
-[Seal](https://github.com/JunkFood02/Seal)
-
-[Open Sudoku](https://gitlab.com/opensudoku/opensudoku)
-
-[Privacy Friendly Sudoku](https://github.com/SecUSo/privacy-friendly-sudoku)
+- **[Libre-Sudoku by kaajjo](https://github.com/kaajjo/Libre-Sudoku)** — the upstream application and its contributors.
+- **[QQWing](https://github.com/stephenostermiller/qqwing)** — Sudoku generator and solver, modified for this project.
+- **[Tachiyomi](https://github.com/tachiyomiorg/tachiyomi)**.
+- **[Seal](https://github.com/JunkFood02/Seal)**.
+- **[Open Sudoku](https://gitlab.com/opensudoku/opensudoku)**.
+- **[Privacy Friendly Sudoku](https://github.com/SecUSo/privacy-friendly-sudoku)**.
+- All translators, testers, and open-source library authors who make this project possible.
 
 ## License
-[![](https://img.shields.io/github/license/kaajjo/libre-sudoku)](https://github.com/kaajjo/libre-sudoku/blob/main/LICENSE)
+
+LibreSudoku is free software under the **[GNU General Public License v3.0](LICENSE)**. Upstream attribution and license notices are retained.

@@ -1,6 +1,7 @@
 package com.kaajjo.libresudoku.core.cloud
 
 import android.os.Build
+import android.net.Uri
 import androidx.room.withTransaction
 import com.kaajjo.libresudoku.core.daily.DailyChallengeStreak
 import com.kaajjo.libresudoku.core.qqwing.GameDifficulty
@@ -33,6 +34,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import java.security.MessageDigest
 import java.time.LocalDate
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /** Storage boundary makes sync policy testable without network or Android UI. */
 interface CloudLocalStore {
@@ -171,6 +173,70 @@ class CloudSyncRepository(
     }
     suspend fun setServerBaseUrl(url: String): Result<Unit> = result { operationMutex.withLock { settings.setServerBaseUrl(url); runtime.value = Runtime() } }
     suspend fun checkHealth(baseUrl: String? = null): Result<Boolean> = result { api.checkHealth(CloudSettingsManager.normalizeServerUrl(baseUrl ?: settings.serverBaseUrl.first())) }
+
+    suspend fun fetchOidcEnabled(): Boolean = result {
+        api.getOidcStatus(settings.serverBaseUrl.first()).enabled
+    }.getOrDefault(false)
+
+    suspend fun startOidcAuth(mode: String = "login"): Result<OidcPendingAuth> = result {
+        operationMutex.withLock {
+            require(mode == "login" || mode == "bind")
+            val before = settings.stored.first()
+            if (mode == "bind" && (before.user == null || before.access == null))
+                throw OidcAuthException(OidcFailure.SESSION_CHANGED)
+            val verifier = OidcPkce.verifier()
+            val challenge = OidcPkce.challenge(verifier)
+            val request = OidcMobileStartRequest(mode, challenge, deviceName)
+            val response = if (before.access != null) withAuthRetry { base, token ->
+                api.startMobileOidc(base, request, token)
+            } else api.startMobileOidc(before.baseUrl, request)
+            // Reject non-web intents and credential-bearing URLs from a configurable server.
+            val url = response.authorizeUrl.toHttpUrl()
+            require(url.username.isEmpty() && url.password.isEmpty())
+            val latest = settings.stored.first()
+            if (latest.baseUrl != before.baseUrl || latest.user?.id != before.user?.id)
+                throw OidcAuthException(OidcFailure.SESSION_CHANGED)
+            // Persist before opening the browser, including after an activity/process recreation.
+            settings.savePendingOidc(StoredOidcAuth(verifier, mode, before.baseUrl, before.user?.id))
+            OidcPendingAuth(url.toString(), mode, challenge)
+        }
+    }
+
+    suspend fun cancelOidcAuth(appChallenge: String) = operationMutex.withLock {
+        settings.pendingOidcAuth.first()?.takeIf { OidcPkce.challenge(it.verifier) == appChallenge }
+            ?.let { settings.clearPendingOidc(it) }
+    }
+
+    suspend fun completeOidcCallback(uri: Uri): Result<CloudUser> = result {
+        val user = operationMutex.withLock {
+            fun invalid(): Nothing = throw OidcAuthException(OidcFailure.INVALID_CALLBACK)
+            if (!OidcCallbackBus.accepts(uri)) invalid()
+            val pending = settings.pendingOidcAuth.first() ?: throw OidcAuthException(OidcFailure.NO_PENDING_AUTH)
+            val current = settings.stored.first()
+            if (current.baseUrl != pending.baseUrl || current.user?.id != pending.userId)
+                throw OidcAuthException(OidcFailure.SESSION_CHANGED)
+            if (uri.getQueryParameters("mode").singleOrNull() != pending.mode) invalid()
+            val errors = uri.getQueryParameters("error")
+            val tickets = uri.getQueryParameters("ticket")
+            if (errors.isNotEmpty()) {
+                if (errors.size != 1 || errors.single().isBlank() || tickets.isNotEmpty()) invalid()
+                settings.clearPendingOidc(pending)
+                throw OidcAuthException(if (errors.single() == "access_denied") OidcFailure.CANCELLED else OidcFailure.INVALID_CALLBACK)
+            }
+            val ticket = tickets.singleOrNull()?.takeIf { it.isNotBlank() } ?: invalid()
+            val response = api.exchangeMobileOidc(pending.baseUrl, OidcMobileExchangeRequest(ticket, pending.verifier, deviceName))
+            if (!response.user.oidcLinked || (pending.mode == "bind" && response.user.id != pending.userId)) invalid()
+            // Save tokens and consume the verifier atomically. Refreshes preserve pending auth;
+            // logout, a server change or another login invalidate it instead.
+            withContext(NonCancellable) {
+                if (!settings.completePendingOidc(pending, response)) throw OidcAuthException(OidcFailure.SESSION_CHANGED)
+            }
+            runtime.value = Runtime()
+            response.user
+        }
+        syncNow(SyncStrategy.AUTO) // Offline/conflict feedback never undoes a successful login.
+        user
+    }
 
     suspend fun syncNow(strategy: SyncStrategy = SyncStrategy.AUTO): SyncOutcome = withContext(Dispatchers.IO) { operationMutex.withLock {
         runtime.value = Runtime(syncing = true)
