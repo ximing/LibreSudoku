@@ -41,7 +41,7 @@ import javax.inject.Inject
 
 data class HomePlayerSummary(val completedGamesCount: Int = 0, val currentWinStreak: Int = 0)
 
-enum class DailyChallengeStatus { NotStarted, InProgress, Completed }
+enum class DailyChallengeStatus { NotStarted, InProgress, GaveUp, Completed }
 
 data class DailyChallengeUiState(
     val date: LocalDate,
@@ -88,6 +88,7 @@ class HomeViewModel
         val board = boards.firstOrNull { it.uid == boardUid }
         val game = games.firstOrNull { it.uid == board?.uid }
         val won = game?.let { it.completed && !it.giveUp && !it.canContinue } == true
+        val gaveUp = game?.giveUp == true && game.completed
         val effectiveCompletedDates = if (won) completedDates + date.toString() else completedDates
         val completed = date.toString() in effectiveCompletedDates
         DailyChallengeUiState(
@@ -95,6 +96,7 @@ class HomeViewModel
             difficulty = board?.difficulty ?: DailyChallengeGenerator.difficultyForDate(date),
             status = when {
                 completed -> DailyChallengeStatus.Completed
+                gaveUp -> DailyChallengeStatus.GaveUp
                 board != null -> DailyChallengeStatus.InProgress
                 else -> DailyChallengeStatus.NotStarted
             },

@@ -80,7 +80,8 @@ sealed interface GameUiEvent {
     data object ToggleSolution : GameUiEvent
 
     /**
-     * Pauses the game, cancels advanced hints and opens the restart confirmation dialog
+     * Pauses the game, cancels advanced hints and opens the restart confirmation dialog.
+     * A finished win cannot be restarted. A game ended by giving up or the mistake limit can.
      */
     data object ShowRestartDialog : GameUiEvent
 

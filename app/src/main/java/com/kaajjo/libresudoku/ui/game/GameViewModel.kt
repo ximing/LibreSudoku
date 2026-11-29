@@ -247,7 +247,8 @@ class GameViewModel @Inject constructor(
     }
 
     private fun showRestartDialog() {
-        if (state.endGame) return
+        // A won game stays finished. Giving up or hitting the mistake limit can be replayed.
+        if (state.endGame && !state.giveUp) return
         pauseTimer()
         cancelAdvancedHint()
         _uiState.update { it.copy(restartDialog = true) }

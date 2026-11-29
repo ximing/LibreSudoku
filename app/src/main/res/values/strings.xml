@@ -105,6 +105,7 @@
     <string name="daily_challenge_title">Daily Challenge</string>
     <string name="daily_challenge_play">Play today</string>
     <string name="daily_challenge_continue">Resume</string>
+    <string name="daily_challenge_retry">Play again</string>
     <string name="daily_challenge_completed">Completed</string>
     <string name="daily_challenge_streak">%1$d day streak</string>
     <string name="toolbar_erase">Erase</string>

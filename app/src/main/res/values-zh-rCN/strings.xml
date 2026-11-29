@@ -75,6 +75,7 @@
     <string name="daily_challenge_title">每日挑战</string>
     <string name="daily_challenge_play">开始挑战</string>
     <string name="daily_challenge_continue">继续挑战</string>
+    <string name="daily_challenge_retry">重新挑战</string>
     <string name="daily_challenge_completed">今日已通关</string>
     <string name="daily_challenge_streak">连续 %1$d 天</string>
     <string name="toolbar_erase">擦除</string>

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +76,7 @@ fun AfterGameStats(
     records: List<Record>,
     timeText: String,
     modifier: Modifier = Modifier,
+    onRestart: (() -> Unit)? = null,
     onBackToLobby: (() -> Unit)? = null
 ) {
     val result = stringResource(
@@ -164,6 +166,17 @@ fun AfterGameStats(
                             SummaryMetric(text, icon, Modifier.weight(1f))
                         }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                if (giveUp && onRestart != null) {
+                    TactileGameButton(
+                        onClick = onRestart,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_reset_game))
                     }
                 }
                 if (onBackToLobby != null) {

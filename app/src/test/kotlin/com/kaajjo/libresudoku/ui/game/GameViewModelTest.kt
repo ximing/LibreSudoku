@@ -369,6 +369,48 @@ class GameViewModelTest {
     }
 
     @Test
+    fun `given up game restarts from the initial board without a completion record`() = runGameTest {
+        val viewModel = loadedGame()
+        viewModel.sendEvent(GameUiEvent.CellTapped(0, 0))
+        viewModel.sendEvent(GameUiEvent.NumberTapped(3))
+        viewModel.sendEvent(GameUiEvent.ShowGiveUpDialog)
+        viewModel.sendEvent(GameUiEvent.ConfirmGiveUp)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.endGame)
+        assertTrue(viewModel.uiState.value.giveUp)
+
+        viewModel.sendEvent(GameUiEvent.ShowRestartDialog)
+        assertTrue(viewModel.uiState.value.restartDialog)
+        viewModel.sendEvent(GameUiEvent.ConfirmRestart)
+        runCurrent()
+
+        val restarted = viewModel.uiState.value
+        assertFalse(restarted.endGame)
+        assertFalse(restarted.giveUp)
+        assertFalse(restarted.restartDialog)
+        assertEquals(0, restarted.gameBoard[0][0].value)
+        assertEquals(0, restarted.mistakesCount)
+        assertEquals(false, persistedGame?.completed)
+        assertEquals(false, persistedGame?.giveUp)
+        assertEquals(true, persistedGame?.canContinue)
+        coVerify(exactly = 0) { recordRepository.insert(any<Record>()) }
+    }
+
+    @Test
+    fun `completed win cannot open the restart dialog`() = runGameTest {
+        coEvery { boardRepository.get(BOARD_ID) } returns board(emptyCells = 1)
+        val viewModel = loadedGame()
+        viewModel.sendEvent(GameUiEvent.CellTapped(0, 0))
+        viewModel.sendEvent(GameUiEvent.NumberTapped(5))
+        runCurrent()
+
+        viewModel.sendEvent(GameUiEvent.ShowRestartDialog)
+        assertFalse(viewModel.uiState.value.restartDialog)
+        assertTrue(viewModel.uiState.value.endGame)
+        assertEquals(true, persistedGame?.completed)
+    }
+
+    @Test
     fun `saved 6x6 game restores notes time and given cell locks`() = runGameTest {
         assertSavedGameRestored(GameType.Default6x6)
     }

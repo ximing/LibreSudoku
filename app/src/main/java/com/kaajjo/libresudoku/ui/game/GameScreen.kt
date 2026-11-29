@@ -384,7 +384,7 @@ private fun GameScreenContent(
                                     )
                                 }
                             }
-                            AnimatedVisibility(visible = !uiState.endGame) {
+                            AnimatedVisibility(visible = !uiState.endGame || uiState.giveUp) {
                                 IconButton(onClick = { onEvent(GameUiEvent.ShowRestartDialog) }, modifier = Modifier.size(40.dp)) {
                                     Icon(
                                         modifier = Modifier.rotate(restartButtonAnimation),
@@ -701,6 +701,11 @@ private fun GameBottomPanel(
                     notesTaken = uiState.notesTaken,
                     records = uiState.allRecords,
                     timeText = uiState.timeText,
+                    onRestart = if (uiState.giveUp) {
+                        { onEvent(GameUiEvent.ShowRestartDialog) }
+                    } else {
+                        null
+                    },
                     onBackToLobby = { onEvent(GameUiEvent.NavigateBack) }
                 )
             }

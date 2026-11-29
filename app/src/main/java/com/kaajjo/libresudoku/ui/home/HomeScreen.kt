@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -309,6 +310,7 @@ private fun DailyChallengeCard(daily: DailyChallengeUiState, onClick: () -> Unit
     val status = when (daily.status) {
         DailyChallengeStatus.NotStarted -> stringResource(R.string.daily_challenge_play)
         DailyChallengeStatus.InProgress -> "${stringResource(R.string.daily_challenge_continue)} · ${percent.format(daily.progress)}"
+        DailyChallengeStatus.GaveUp -> stringResource(R.string.daily_challenge_retry)
         DailyChallengeStatus.Completed -> stringResource(R.string.daily_challenge_completed)
     }
     TactileSurfaceCard(
@@ -358,6 +360,7 @@ private fun DailyChallengeCard(daily: DailyChallengeUiState, onClick: () -> Unit
                 }
             }
             val completed = daily.status == DailyChallengeStatus.Completed
+            val gaveUp = daily.status == DailyChallengeStatus.GaveUp
             Surface(
                 modifier = Modifier.size(36.dp),
                 shape = CircleShape,
@@ -365,7 +368,15 @@ private fun DailyChallengeCard(daily: DailyChallengeUiState, onClick: () -> Unit
                 contentColor = if (completed) colors.onPrimary else colors.onPrimaryContainer
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(if (completed) Icons.Rounded.CheckCircle else Icons.Rounded.PlayArrow, null, Modifier.size(22.dp))
+                    Icon(
+                        when {
+                            completed -> Icons.Rounded.CheckCircle
+                            gaveUp -> Icons.Rounded.Replay
+                            else -> Icons.Rounded.PlayArrow
+                        },
+                        null,
+                        Modifier.size(22.dp)
+                    )
                 }
             }
         }
