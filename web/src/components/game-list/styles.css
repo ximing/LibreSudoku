@@ -1,0 +1,17 @@
+.saved-games { margin-top: 24px; padding: 22px 24px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-panel); }
+.saved-games-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.saved-games-heading h2 { margin: 0; font-size: 1.15rem; }
+.saved-games-heading > span { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; color: var(--primary); background: var(--primary-soft); font-size: 0.75rem; font-weight: 800; }
+.saved-games ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.saved-games li { display: flex; align-items: center; gap: 6px; padding: 7px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
+.saved-game-main { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 3px; border: 0; background: transparent; text-align: left; }
+.saved-game-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 auto; border-radius: 12px; color: #fff; background: var(--primary); }
+.saved-game-icon.retry { color: #48360b; background: var(--accent); }
+.saved-game-copy { display: grid; flex: 1; min-width: 0; gap: 3px; }
+.saved-game-copy strong { overflow: hidden; font-size: 0.88rem; text-overflow: ellipsis; white-space: nowrap; }
+.saved-game-copy small { color: var(--muted); font-size: 0.7rem; }
+.saved-game-progress { height: 4px; margin-top: 3px; overflow: hidden; border-radius: 2px; background: var(--line); }
+.saved-game-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--mint); }
+.saved-game-percent { color: var(--muted); font-size: 0.72rem; font-weight: 750; }
+.saved-game-delete { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 9px; color: var(--muted); background: transparent; }
+.saved-game-delete:hover { color: var(--danger); background: var(--danger-soft); }

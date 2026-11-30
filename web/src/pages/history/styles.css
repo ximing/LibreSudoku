@@ -1,0 +1,31 @@
+.history-page { max-width: 1220px; margin: 0 auto; }
+.journey-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+.journey-stats > div { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 3px 13px; min-height: 135px; padding: 20px; overflow: hidden; border: 1px solid var(--line); border-radius: 19px; background: var(--surface); box-shadow: var(--shadow-panel); }
+.journey-stat-icon { grid-row: 1 / 4; display: grid; place-items: center; width: 47px; height: 47px; border-radius: 14px; color: var(--primary); background: var(--primary-soft); }
+.journey-stats > div > span:nth-child(2) { color: var(--muted); font-size: .72rem; }
+.journey-stats strong { font-family: var(--font-display); font-size: 2rem; line-height: 1; }
+.journey-stats small { color: var(--muted); font-size: .62rem; }
+.journey-stats .orange .journey-stat-icon { color: #dd8b39; background: #fff0df; }
+.journey-stats .gold .journey-stat-icon { color: #9b731b; background: var(--accent-soft); }
+.journey-stats .mint .journey-stat-icon { color: #278e75; background: var(--mint-soft); }
+.journey-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; align-items: start; gap: 22px; }
+.victory-log, .personal-bests { padding: 24px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-panel); }
+.victory-log h2, .personal-bests h2 { display: flex; align-items: center; gap: 9px; margin-bottom: 20px; font-size: 1.15rem; }
+.victory-log h2 svg, .personal-bests h2 svg { color: var(--primary); }
+.victory-log ol, .personal-bests ul { margin: 0; padding: 0; list-style: none; }
+.victory-log li { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 36px 14px 0; border-bottom: 1px solid var(--line); }
+.victory-log li:last-child { border-bottom: 0; }
+.victory-marker { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #8d6918; background: var(--accent-soft); }
+.victory-copy { display: grid; gap: 4px; }
+.victory-copy strong { font-size: .82rem; }
+.victory-copy small { color: var(--muted); font-size: .65rem; }
+.victory-metrics { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .65rem; }
+.victory-metrics span { display: inline-flex; align-items: center; gap: 4px; }
+.victory-number { position: absolute; right: 0; color: var(--line-strong); font-family: var(--font-display); font-size: .7rem; }
+.personal-bests li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.personal-bests li:last-child { border-bottom: 0; }
+.best-rank { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; color: var(--primary); background: var(--primary-soft); font-family: var(--font-display); font-size: .72rem; }
+.personal-bests li > div { display: grid; gap: 2px; }
+.personal-bests li strong { font-size: .8rem; }
+.personal-bests li small { color: var(--muted); font-size: .63rem; }
+.personal-bests li > span:last-child { font-family: var(--font-display); font-size: .85rem; font-variant-numeric: tabular-nums; }

@@ -9,7 +9,7 @@ import { codeChallengeS256, constantTimeEqual, displayNameFromClaims, endpointAl
 import type { OidcConfig } from './oidc-logic.js';
 
 type Discovery = { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string };
-export type OidcTransaction = { state: string; nonce: string; pkce_verifier: string; mode: 'login' | 'bind'; bind_user_id: string | null; app_challenge: string | null; device_name: string; expires_at: Date; active: boolean };
+export type OidcTransaction = { state: string; nonce: string; pkce_verifier: string; mode: 'login' | 'bind'; bind_user_id: string | null; app_challenge: string | null; device_name: string; expires_at: Date; active: boolean; browser: boolean };
 const failure = (code = 'OIDC_UNAVAILABLE') => new ApiError(400, code, 'Unable to complete secure sign-in');
 
 export class OidcService {
@@ -31,14 +31,14 @@ export class OidcService {
     return doc;
   }
 
-  async start(mode: 'login' | 'bind', bindUserId: string | null, appChallenge: string | null, deviceName: string): Promise<string> {
+  async start(mode: 'login' | 'bind', bindUserId: string | null, appChallenge: string | null, deviceName: string, browser = false): Promise<string> {
     const doc = await this.discovery();
     const state = randomOidcToken(), nonce = randomOidcToken(), verifier = randomOidcToken();
     // Opportunistically bound retention, including unconsumed abandoned logins.
     await this.pool.query('DELETE FROM oidc_transactions WHERE expires_at < NOW()');
     await this.pool.query('DELETE FROM oidc_handoffs WHERE expires_at < NOW()');
-    await this.pool.query(`INSERT INTO oidc_transactions(state,nonce,pkce_verifier,mode,bind_user_id,app_challenge,device_name,expires_at)
-      VALUES($1,$2,$3,$4,$5,$6,$7,NOW()+INTERVAL '10 minutes')`, [state,nonce,verifier,mode,bindUserId,appChallenge,deviceName]);
+    await this.pool.query(`INSERT INTO oidc_transactions(state,nonce,pkce_verifier,mode,bind_user_id,app_challenge,device_name,browser,expires_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,NOW()+INTERVAL '10 minutes')`, [state,nonce,verifier,mode,bindUserId,appChallenge,deviceName,browser]);
     const url = new URL(doc.authorization_endpoint);
     url.search = new URLSearchParams({ response_type:'code', client_id:this.config.clientId, redirect_uri:this.config.redirectUri, scope:this.config.scopes, state, nonce, code_challenge:codeChallengeS256(verifier), code_challenge_method:'S256' }).toString();
     return url.toString();

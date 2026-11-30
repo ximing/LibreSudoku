@@ -1,0 +1,1 @@
+ALTER TABLE oidc_transactions ADD COLUMN IF NOT EXISTS browser BOOLEAN NOT NULL DEFAULT false;

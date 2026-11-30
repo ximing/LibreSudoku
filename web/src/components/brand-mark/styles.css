@@ -1,0 +1,16 @@
+.brand-mark {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 42px;
+  height: 42px;
+  padding: 4px;
+  border: 2px solid var(--ink);
+  border-radius: 11px;
+  background: var(--accent);
+  box-shadow: 2px 3px 0 var(--ink);
+  transform: rotate(-3deg);
+}
+.brand-mark > span { display: grid; place-items: center; color: #372c58; font-family: var(--font-display); font-size: 0.48rem; line-height: 1; }
+.brand-mark > span:nth-child(odd) { border-right: 1px solid rgba(55, 44, 88, 0.32); }
+.brand-mark > span.filled { font-weight: 900; }
+.brand-mark.compact { width: 34px; height: 34px; border-radius: 9px; }

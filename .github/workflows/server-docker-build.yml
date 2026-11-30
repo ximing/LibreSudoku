@@ -6,6 +6,8 @@ on:
     tags: ['v*.*.*']
     paths:
       - 'server/**'
+      - 'web/**'
+      - '.dockerignore'
       - '.github/workflows/server-docker-build.yml'
   workflow_dispatch:
 
@@ -31,13 +33,13 @@ jobs:
           tags: |
             type=ref,event=branch
             type=semver,pattern={{version}}
-            type=sha,prefix=sha-
+            type=sha,format=long,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=stable,enable={{is_default_branch}}
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          context: server
+          context: .
           file: server/Dockerfile
           platforms: linux/amd64
           push: true

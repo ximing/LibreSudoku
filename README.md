@@ -48,6 +48,7 @@ Cloud backup and restore include puzzles, saves, folders, records, and daily cha
 | `app/src/test/` | Generator, daily challenge, persistence and cloud regression tests |
 | `Color-Picker/` | Compose color picker module |
 | `server/` | Optional Node.js / Fastify / PostgreSQL cloud backend |
+| `web/` | Offline-first React / TypeScript browser client with optional cloud sync |
 | `.github/workflows/` | Android automation and server container publishing |
 
 The Android app uses Kotlin coroutines and reactive state flows, Room for puzzles and game records, DataStore for preferences and cloud session state, OkHttp for HTTP, and MaterialKolor for theme palettes. The optional backend is independent of the Android build.
@@ -70,6 +71,26 @@ The debug APK is written to `app/build/outputs/apk/debug/`. For a quick compilat
 ```
 
 Open the repository in Android Studio to run the app on an emulator or device. No cloud server, OIDC configuration, or account is required to build or play locally.
+
+## Build and play on the web
+
+The browser client requires **Node.js 22+** and **pnpm 10.30.3**. It supports local offline play by default; cloud sign-in, sync, scores, and leaderboards are optional.
+
+```sh
+cd web
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Run the web checks with:
+
+```sh
+pnpm lint
+pnpm test
+pnpm build
+```
+
+Set `VITE_API_BASE_URL` to change the default cloud endpoint. For a separate local web origin, add that origin (for example `http://localhost:5173`) to the server's `CORS_ORIGINS`. The production web client is served at **https://shudu.aimo.plus** by the same container as the API. GitHub Actions builds and publishes the combined image on server or web changes. See [web/README.md](web/README.md) for controls, import/export, persistence, cloud behavior, and current browser limitations.
 
 ## Run your own cloud server
 

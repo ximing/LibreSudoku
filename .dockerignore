@@ -1,0 +1,16 @@
+# Only the server and web source trees belong in the combined image build.
+**
+!server/
+!server/**
+!web/
+!web/**
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+**/.git
+**/*.log
+**/bin
+**/playwright-report
+**/test-results

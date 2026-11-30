@@ -1,3 +1,4 @@
+import fastifyStatic from '@fastify/static';
 import Fastify, { LogController } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -10,7 +11,7 @@ import { oidcRequestSerializer, oidcRoutes } from './auth/oidc.routes.js';
 import type { OidcEnv } from './auth/oidc-logic.js';
 import type { FastifyServerOptions } from 'fastify';
 
-export async function buildApp(pool: pg.Pool, secret: string, options: { logger?: FastifyServerOptions['logger']; corsOrigins?: string[]; rateLimit?: boolean; oidcEnv?: OidcEnv; oidcFetch?: typeof fetch } = {}) {
+export async function buildApp(pool: pg.Pool, secret: string, options: { logger?: FastifyServerOptions['logger']; corsOrigins?: string[]; rateLimit?: boolean; oidcEnv?: OidcEnv; oidcFetch?: typeof fetch; webRoot?: string } = {}) {
   const logger = options.logger ? { ...(typeof options.logger === 'object' ? options.logger : {}), serializers: { req:oidcRequestSerializer } } : false;
   const app = Fastify({ logger, bodyLimit: 32*1024, requestTimeout: 20_000, connectionTimeout: 30_000,
     keepAliveTimeout: 60_000, logController: new LogController({ disableRequestLogging: true }), trustProxy: false,
@@ -47,5 +48,18 @@ export async function buildApp(pool: pg.Pool, secret: string, options: { logger?
   oidcRoutes(app, pool, auth, options.oidcEnv ?? process.env, options.oidcFetch);
   syncRoutes(app, pool, auth);
   scoreRoutes(app, pool, auth);
+  if (options.webRoot) {
+    const root = options.webRoot;
+    await app.register(async web => {
+      web.addHook('onSend', async (request, reply, payload) => {
+        if (reply.statusCode === 200 || reply.statusCode === 304) {
+          reply.header('Cache-Control', request.url.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
+          reply.header('Referrer-Policy', 'no-referrer');
+        }
+        return payload;
+      });
+      await web.register(fastifyStatic, { root, dotfiles: 'deny', index: ['index.html'], cacheControl: false });
+    });
+  }
   return app;
 }

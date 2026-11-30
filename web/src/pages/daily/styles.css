@@ -1,0 +1,38 @@
+.daily-page { max-width: 1180px; margin: 0 auto; }
+.daily-layout { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 22px; }
+.daily-main-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 220px; min-height: 325px; overflow: hidden; padding: 36px 40px; border: 1px solid #494078; border-radius: 24px; color: var(--on-deep); background: var(--deep); box-shadow: 0 16px 36px rgba(39,31,83,.16); }
+.daily-main-card::after { content: ""; position: absolute; right: -60px; bottom: -110px; width: 320px; height: 320px; border: 55px solid rgba(255,255,255,.025); border-radius: 50%; }
+.daily-card-copy { position: relative; z-index: 1; }
+.daily-spark { display: grid; place-items: center; width: 37px; height: 37px; margin-bottom: 16px; border: 1px solid #5b517d; border-radius: 11px; color: var(--accent); background: var(--deep-soft); }
+.daily-date { margin-bottom: 7px; color: var(--accent); font-size: .76rem; font-weight: 750; }
+.daily-card-copy h2 { margin-bottom: 9px; font-size: 2rem; letter-spacing: -.035em; }
+.daily-card-copy h2 + p { color: var(--on-deep-muted); font-size: .86rem; }
+.daily-status { display: flex; align-items: center; gap: 8px; margin: 17px 0 0; color: var(--on-deep-muted); font-size: .75rem; }
+.daily-play-button { margin-top: 22px; }
+.daily-main-card .state { color: var(--on-deep-muted); background: var(--deep-soft); }
+.daily-medallion { position: relative; z-index: 1; display: grid; place-items: center; align-self: center; justify-self: center; width: 160px; height: 180px; border: 3px solid #5b517e; border-radius: 80px 80px 24px 24px; color: var(--on-deep-muted); background: var(--deep-soft); box-shadow: 8px 10px 0 #211a42; transform: rotate(4deg); }
+.daily-medallion > span { font-family: var(--font-display); font-size: 4.3rem; line-height: 1; color: var(--accent); }
+.daily-medallion.complete { border-color: #c99e3f; background: #564727; }
+.daily-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.daily-stats > div { display: grid; align-content: center; justify-items: start; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-panel); }
+.daily-stats > div > svg { color: var(--primary); }
+.daily-stats span { color: var(--muted); font-size: .68rem; }
+.daily-stats strong { font-family: var(--font-display); font-size: 1.65rem; }
+.daily-stats .daily-stat-feature { grid-column: 1 / -1; align-content: center; justify-items: center; padding: 24px; color: #4b390e; border-color: #dfba5a; background: var(--accent-soft); text-align: center; }
+:root[data-theme="dark"] .daily-stats .daily-stat-feature, :root[data-theme="amoled"] .daily-stats .daily-stat-feature { color: var(--ink); }
+.daily-stat-feature > svg { color: #e99c42 !important; }
+.daily-stat-feature strong { font-size: 3.6rem; line-height: 1; }
+.daily-stat-feature small { color: var(--accent-strong); font-size: .72rem; }
+.quest-week { margin-top: 24px; padding: 25px 28px; border: 1px solid var(--line); border-radius: 21px; background: var(--surface); box-shadow: var(--shadow-panel); }
+.quest-week h2 { margin-bottom: 18px; font-size: 1.2rem; }
+.week-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
+.week-grid > div { position: relative; display: grid; justify-items: center; gap: 8px; min-height: 105px; padding: 14px 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
+.week-grid span { color: var(--muted); font-size: .68rem; }
+.week-grid strong { font-family: var(--font-display); font-size: 1.35rem; }
+.week-grid i { display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; color: #fff; background: transparent; }
+.week-grid .done i { background: var(--mint); }
+.week-grid > div.done { border-color: color-mix(in srgb, var(--mint) 60%, var(--line)); background: var(--mint-soft); }
+.week-grid > div.today { border: 2px solid var(--primary); background: var(--primary-soft); }
+.week-grid > div.today::after { content: ""; position: absolute; bottom: -5px; width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
+.week-grid > div.future { opacity: .5; }
+.quest-week .state { margin-bottom: 0; }

@@ -1,0 +1,30 @@
+.app-header {
+  position: relative;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: minmax(245px, 1fr) auto minmax(310px, 1fr);
+  align-items: center;
+  gap: 24px;
+  min-height: 78px;
+  padding: 12px 32px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 5px 20px rgba(48, 42, 88, 0.04);
+}
+.app-brand { display: inline-flex; align-items: center; justify-self: start; gap: 13px; padding: 0; border: 0; background: transparent; text-align: left; }
+.app-brand > span:last-child { display: grid; gap: 1px; }
+.app-brand strong { font-family: var(--font-display); font-size: 1.25rem; letter-spacing: -0.04em; }
+.app-brand small { color: var(--muted); font-size: 0.67rem; }
+.game-nav { display: flex; align-items: center; gap: 6px; padding: 5px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-soft); }
+.nav-item { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-size: 0.86rem; font-weight: 700; }
+.nav-item[aria-current="page"] { color: var(--primary-strong); background: var(--surface); box-shadow: 0 3px 10px rgba(48, 42, 88, 0.1); }
+.nav-item:hover { color: var(--primary); }
+.header-actions { display: flex; align-items: center; justify-self: end; gap: 8px; }
+.language-switch, .round-action { display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 42px; padding: 0 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--muted); }
+.language-switch { gap: 6px; font-size: 0.8rem; font-weight: 800; }
+.round-action { width: 42px; padding: 0; }
+.language-switch:hover, .round-action:hover { color: var(--primary); border-color: var(--primary); }
+.profile-action { display: flex; align-items: center; gap: 9px; max-width: 170px; height: 46px; margin-left: 4px; padding: 3px 13px 3px 4px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); font-size: 0.82rem; font-weight: 750; }
+.profile-action > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-action[aria-current="page"] { border-color: var(--primary); color: var(--primary); }
+.profile-avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: #3d326c; background: var(--accent); }

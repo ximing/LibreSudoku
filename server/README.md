@@ -1,10 +1,10 @@
-# LibreSudoku API
+# LibreSudoku Web + API
 
 Standalone Node.js 22+, TypeScript, Fastify 5, PostgreSQL, Argon2id passwords,
 HS256 access JWTs and rotating opaque refresh tokens. Uses pnpm 10.30.3, matching
 Inwit's server/deployment conventions. Android files are independent of this service.
 
-The public Android/API server address is **https://shudu.aimo.plus**. Use this
+The public Web and Android/API server address is **https://shudu.aimo.plus**. Use this
 HTTPS domain in client settings; the origin's port is an infrastructure detail.
 
 ```sh
@@ -26,7 +26,7 @@ curl http://localhost:3020/health
 ```
 
 Both `/health` and `/healthz` ping PostgreSQL. `PORT` defaults to 3020 and `HOST`
-to `0.0.0.0`. `AUTO_MIGRATE=true` applies `migrations/001_init.sql` on startup
+to `0.0.0.0`. `AUTO_MIGRATE=true` applies the SQL files in `migrations/` on startup
 under an advisory transaction lock; `false` allows a separate migration job.
 The compiled CLI is `node dist/db/migrate.js`. SQL is copied into the image and
 resolved relative to the module, so both source and compiled entry points work.
@@ -62,17 +62,17 @@ and certificates for production transport. Keep admin access separate.
 ## Deploy on biz (222.128.65.91)
 
 The workflow `.github/workflows/server-docker-build.yml` builds linux/amd64 on
-main/master server changes, version tags, or manual dispatch and publishes
+main/master server or web changes, version tags, or manual dispatch and publishes
 `ghcr.io/<owner>/libresudoku-server` with stable/latest, branch, SHA and version
 tags. It uses GitHub's package-scoped token, no database credentials. Commit
 and push the workflow to make the image available; a local commit alone does
 not publish an image. For a private package, log into GHCR on biz first.
 
 Copy only `docker-compose.prod.yml` and your securely delivered runtime `.env`
-to `/opt/libresudoku` on biz, then:
+to `/root/apps/libresudoku` on biz, then:
 
 ```sh
-cd /opt/libresudoku
+cd /root/apps/libresudoku
 chmod 600 .env
 docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml run --rm libresudoku-migrate
@@ -86,6 +86,12 @@ and rollback. A separate migration service must succeed before the API starts;
 the API uses `restart: unless-stopped`, a DB-backed health check and bounded logs.
 Put HTTPS termination and network access controls in front of the API. The local
 build alternative is `docker compose up --build -d` in this directory.
+
+## Combined Web/API image
+
+The Docker build context is the repository root. `server/Dockerfile` builds the server and `web/` separately, then copies the web bundle to `/app/public` in the same runtime image. Fastify serves `/` and static assets on port 3020 alongside `/api/*` and `/health`; no additional web container or Nginx is needed. The existing HTTPS entry proxy for `shudu.aimo.plus` continues forwarding all paths to port 13017.
+
+The HTML entry point revalidates on reload; Vite's hashed `/assets/*` files have immutable caching. Unknown API and asset paths remain errors, and dotfiles are not served. A server-only local checkout works without a `server/public` directory. The GitHub image workflow rebuilds on either server or web changes.
 
 ## API contract
 
@@ -163,7 +169,7 @@ are client-reported; these leaderboards do not claim server-verified anti-cheat.
 pnpm typecheck
 pnpm build
 pnpm test
-docker build --platform linux/amd64 -t libresudoku-server:local .
+docker build --platform linux/amd64 -f server/Dockerfile -t libresudoku-server:local . # from repository root
 ```
 
 Tests require `TEST_DATABASE_URL` or `DATABASE_URL` from ignored `.env`. They use
@@ -173,3 +179,9 @@ snapshot locks/force/size limits, score deduplication and all leaderboards. Each
 uses random account/device prefixes and deletes its own users in teardown, cascading
 sessions/saves/scores/stats; no preexisting account is modified. Credentials never
 appear in snapshots, committed files or test logs.
+
+### Web OIDC sign-in
+
+The status endpoint advertises `webEnabled` separately from mobile `enabled`. Deploy the web app at the root of HTTPS `WEB_ORIGIN`, on the same origin as `OIDC_REDIRECT_URI`. Existing OIDC provider settings and callback URI remain valid. Apply migration `003_web_oidc.sql` (via `pnpm migrate` or the normal deployment migration job) when upgrading.
+
+`POST /api/auth/oidc/web/start` accepts `origin`, `appChallenge` (S256), optional `deviceName`, and `mode` (`login` or `bind`). Binding requires a bearer session. Only the configured web origin is accepted. The shared provider callback redirects to `WEB_ORIGIN/#oidc_ticket=…&oidc_state=…`; failures return `oidc_error` with the state. No session tokens appear in the URL. `POST /api/auth/oidc/web/exchange` accepts `ticket` and `appVerifier` and issues the usual access/refresh session. Tickets expire after 60 seconds and can only be consumed once. The browser holds its verifier in tab-local session storage and checks state before exchanging. Mobile endpoints and the legacy browser start remain compatible.

@@ -150,11 +150,11 @@ afterAll(async () => {
 describe.sequential('Mocked RS256 provider with real PostgreSQL OIDC flows', () => {
   test('status is local only; disabled browser start redirects home', async () => {
     const before = fetches.length;
-    expect((await app.inject('/api/auth/oidc/status')).json()).toEqual({enabled:true});
+    expect((await app.inject('/api/auth/oidc/status')).json()).toEqual({enabled:true,webEnabled:true});
     expect(fetches.length).toBe(before);
     const off = await buildApp(pool,'disabled-oidc-test-secret-'.repeat(3),{oidcEnv:{},rateLimit:false,oidcFetch:async()=>{throw Error('Must not fetch');}});
     try {
-      expect((await off.inject('/api/auth/oidc/status')).json()).toEqual({enabled:false});
+      expect((await off.inject('/api/auth/oidc/status')).json()).toEqual({enabled:false,webEnabled:false});
       const start = await off.inject('/api/auth/oidc/start'); expect(start.statusCode).toBe(302); expect(start.headers.location).toBe('/');
       const mobile = await off.inject({method:'POST',url:'/api/auth/oidc/mobile/start',payload:{appChallenge:randomOidcToken()}});
       expect(mobile.statusCode).toBe(503); expect(mobile.json()).toEqual({error:'oidc_disabled',message:'OIDC is not configured'});
@@ -169,6 +169,44 @@ describe.sequential('Mocked RS256 provider with real PostgreSQL OIDC flows', () 
     expect(url.searchParams.get('code_challenge')).toBe(codeChallengeS256(tx.pkce_verifier));
     expect(url.searchParams.get('nonce')).toBe(tx.nonce); expect(url.searchParams.get('scope')).toBe('openid profile email');
     expect(tx.expires_at.getTime()-Date.now()).toBeGreaterThan(590_000);
+  });
+  test.each(['login','bind'] as const)('web %s returns a fragment ticket, exchanges a session and rejects replay', async mode => {
+    const verifier = randomOidcToken();
+    const current = mode === 'bind' ? await guest() : null;
+    const start = await app.inject({method:'POST',url:'/api/auth/oidc/web/start',headers:current ? headers(current.accessToken) : {},payload:{mode,origin:env.WEB_ORIGIN,appChallenge:codeChallengeS256(verifier)}});
+    expect(start.statusCode,start.body).toBe(200);
+    const u = new URL(start.json().authorizeUrl), state = u.searchParams.get('state')!;
+    states.push(state);
+    const code = randomOidcToken();
+    providerCodes.set(code,{sub:`web-${mode}`,nonce:u.searchParams.get('nonce')!,challenge:u.searchParams.get('code_challenge')!});
+    const cb = await app.inject(`/api/auth/oidc/callback?state=${state}&code=${code}`);
+    expect(cb.statusCode).toBe(302);
+    expect(cb.headers['cache-control']).toBe('no-store');
+    const redirect = new URL(cb.headers.location!), fragment = new URLSearchParams(redirect.hash.slice(1));
+    expect(redirect.origin).toBe(env.WEB_ORIGIN);
+    expect(redirect.search).toBe('');
+    expect(fragment.get('oidc_state')).toBe(state);
+    expect(cb.headers.location).not.toMatch(/accessToken|refreshToken|libresudoku:/);
+    const payload = {ticket:fragment.get('oidc_ticket'),appVerifier:verifier};
+    const result = await app.inject({method:'POST',url:'/api/auth/oidc/web/exchange',payload});
+    expect(result.statusCode,result.body).toBe(200);
+    expect(result.json().user).toMatchObject({oidcLinked:true,isGuest:false});
+    expect(result.json().refreshToken).toBeTruthy();
+    if (current) expect(result.json().user.id).toBe(current.user.id);
+    expect((await app.inject({method:'POST',url:'/api/auth/oidc/web/exchange',payload})).statusCode).toBe(401);
+  });
+  test('web start rejects foreign origins and unauthenticated binding', async () => {
+    for (const origin of ['https://evil.test', env.WEB_ORIGIN + '.evil.test']) {
+      expect((await app.inject({method:'POST',url:'/api/auth/oidc/web/start',payload:{origin,appChallenge:randomOidcToken()}})).statusCode).toBe(400);
+    }
+    expect((await app.inject({method:'POST',url:'/api/auth/oidc/web/start',payload:{origin:env.WEB_ORIGIN,mode:'bind',appChallenge:randomOidcToken()}})).statusCode).toBe(401);
+  });
+  test('web denial returns to the browser with the initiating state', async () => {
+    const start = await app.inject({method:'POST',url:'/api/auth/oidc/web/start',payload:{origin:env.WEB_ORIGIN,appChallenge:randomOidcToken()}});
+    const state = new URL(start.json().authorizeUrl).searchParams.get('state')!;
+    states.push(state);
+    const cb = await app.inject(`/api/auth/oidc/callback?state=${state}&error=access_denied`);
+    expect(cb.headers.location).toBe(`${env.WEB_ORIGIN}/#oidc_error=OIDC_DENIED&oidc_state=${state}`);
   });
   test('mobile validates proof shape and requires a live app session for bind', async () => {
     for (const appChallenge of ['short','!'.repeat(43)]) expect((await app.inject({method:'POST',url:'/api/auth/oidc/mobile/start',payload:{appChallenge}})).statusCode).toBe(400);
@@ -323,7 +361,7 @@ describe.sequential('Mocked RS256 provider with real PostgreSQL OIDC flows', () 
   });
   test('invalid startup configuration logs only key names and disables quietly when absent', async () => {
     const partial = await buildApp(pool,'config-only-test-secret-'.repeat(3),{oidcEnv:{OIDC_CLIENT_SECRET:'do-not-log-config-secret'},logger:{stream:logStream}});
-    try {expect((await partial.inject('/api/auth/oidc/status')).json()).toEqual({enabled:false});}
+    try {expect((await partial.inject('/api/auth/oidc/status')).json()).toEqual({enabled:false,webEnabled:false});}
     finally {await partial.close();}
     expect(logs.join('')).toContain('OIDC_CLIENT_ID'); expect(logs.join('')).not.toContain('do-not-log-config-secret');
   });

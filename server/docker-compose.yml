@@ -1,7 +1,9 @@
 name: libresudoku-local
 services:
   server:
-    build: .
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
     env_file: .env
     environment:
       PORT: '3020'
