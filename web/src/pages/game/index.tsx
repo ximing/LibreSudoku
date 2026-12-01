@@ -56,7 +56,7 @@ export const GameScreen = observer(function GameScreen() {
       if (key === 'p' || key === 'P') { event.preventDefault(); store.togglePaused(); return }
       if (isTerminal(game.status) || game.status === 'paused') return
       if (key === 'n' || key === 'N') { event.preventDefault(); store.toggleNoteMode(); return }
-      if (key === 'Backspace' || key === 'Delete') { event.preventDefault(); store.eraseCell(); return }
+      if (key === 'Backspace' || key === 'Delete') { event.preventDefault(); store.eraseCell('keyboard'); return }
       if ((event.metaKey || event.ctrlKey) && (key === 'z' || key === 'Z')) {
         event.preventDefault()
         if (event.shiftKey) store.redoMove(); else store.undoMove()

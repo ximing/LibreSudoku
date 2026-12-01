@@ -362,7 +362,6 @@ export class AppStore extends Service {
     if (isTerminal(game.status)) return
     const prefs = this.library.preferences
     if (prefs.inputMethod === 'digit' && this.eraseArmed) {
-      this.eraseArmed = false
       this.mutateActive((current) => erase(selectCell(current, index), Date.now()))
       return
     }
@@ -409,16 +408,18 @@ export class AppStore extends Service {
     this.mutateActive((current) => enterDigit(current, digit, Date.now(), prefs.mistakesLimited, prefs.mistakeHighlight))
   }
 
-  eraseCell(): void {
+  eraseCell(source: 'control' | 'keyboard' = 'control'): void {
     const game = this.activeGame()
     if (!game || isTerminal(game.status) || game.status === 'paused') return
-    if (this.library.preferences.inputMethod === 'digit') {
+    if (selectedErasable(game)) {
       this.armedDigit = null
-      this.eraseArmed = !this.eraseArmed
-      this.publish(false)
+      this.mutateActive((current) => erase(current, Date.now()))
       return
     }
-    this.mutateActive((current) => erase(current, Date.now()))
+    if (source === 'keyboard' || this.library.preferences.inputMethod !== 'digit') return
+    this.armedDigit = null
+    this.eraseArmed = !this.eraseArmed
+    this.publish(false)
   }
 
   toggleNoteMode(): void {
@@ -963,6 +964,12 @@ export class AppStore extends Service {
       eraseArmed: this.eraseArmed,
     }
   }
+}
+
+function selectedErasable(game: PlayState): boolean {
+  const index = game.selected
+  if (index === null || game.givens[index] !== 0) return false
+  return (game.values[index] ?? 0) !== 0 || (game.notes[index] ?? 0) !== 0
 }
 
 function messageOf(error: unknown): string {

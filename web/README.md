@@ -54,7 +54,7 @@ The API listens on `http://localhost:3020` unless `PORT` is changed. `GET /healt
 - Input defaults to digit first, matching Android: choose a number, then tap cells. Cell first selects a cell, then a number. Entering the same number again clears that cell. Notes and Erase are the on-screen versions of Android’s long-press actions.
 - Board: given digits are fixed. Entered digits use the focus color. The selected row, column, and box are shaded, and matching digits are highlighted. Mistake marks default to row, column, and box conflicts. They can instead compare with the solution, or be turned off. A win is the stored solution, not merely a board without conflicts.
 - Notes: N, or the Notes control. Placing a value clears that cell’s notes and the same digit in its row, column, and box. Adding a note counts once; undo restores the marks but not that count.
-- Erase: in cell-first mode, Backspace or Delete clears the selected cell. In digit-first mode, Erase arms the next cell tap.
+- Erase: Backspace, Delete, or Erase clears a value or notes in the selected cell. Givens stay. In digit-first mode, Erase arms later cell taps only when the selected cell has nothing to clear, and that mode stays on until Erase is clicked again.
 - Undo and redo: Ctrl+Z and Ctrl+Shift+Z, or Ctrl+Y. They restore the board and notes only. They do not roll back time, hint penalties, hints, notes taken, or mistakes, and they do nothing after a win, give-up, or mistake limit.
 - Hint: fills the selected empty cell from the solution, adds one hint, and adds 30 seconds. It is not a mistake, and the fill can be undone.
 - Pause: P. The timer also stops while this page is hidden or while you are on another view. Tapping the board or a number resumes.
