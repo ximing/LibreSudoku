@@ -111,6 +111,7 @@ export class OidcService {
         userId = tx.bind_user_id;
       } else if (identity) userId = identity.user_id;
       else {
+        if (typeof claims.sub !== 'string') throw failure('OIDC_SUBJECT');
         const email = playerEmail(claims.email, this.config.issuer, claims.sub);
         const owner = email
           ? (await client.query('SELECT id FROM users WHERE lower(email)=$1', [email])).rows[0]
