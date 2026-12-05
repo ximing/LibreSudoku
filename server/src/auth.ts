@@ -5,6 +5,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { transaction } from './db/pool.js';
+import { assertOidcEmailAvailable, provisionOidcRegistration, ProvisionError, registrationOidc } from './auth/oidc-provision.js';
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details: Record<string, unknown> = {}) { super(message); }
@@ -19,6 +20,8 @@ const text = z.string().trim().min(1).max(64).refine(v => !v.includes('\0'));
 const displayName = z.preprocess(v => typeof v === 'string' && !v.trim() ? undefined : v, text.optional());
 const deviceName = z.string().trim().max(128).refine(v => !v.includes('\0')).default('');
 const credentials = { username: z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/), password: z.string().min(6).max(128) };
+const emailField = z.string().trim().email().max(255).optional();
+const passwordParams = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
 export const userColumns = 'id, username, display_name, avatar_seed, is_guest, created_at, (password_hash IS NOT NULL) AS has_password, EXISTS(SELECT 1 FROM oidc_identities oi WHERE oi.user_id=users.id) AS oidc_linked';
 export type UserRow = { id: string; username: string | null; display_name: string; avatar_seed: number; is_guest: boolean; created_at: Date; has_password: boolean; oidc_linked: boolean };
 
@@ -82,15 +85,40 @@ export class Auth {
     });
 
     app.post('/api/v1/auth/register', async (request, reply) => {
-      const body = z.object({ ...credentials, displayName, deviceName }).strict().parse(request.body);
-      const passwordHash = await argon2.hash(body.password, { type: argon2.argon2id });
+      const body = z.object({ ...credentials, displayName, deviceName, email: emailField }).strict().parse(request.body);
+      const email = body.email?.trim().toLowerCase();
+      let oidc = false;
+      try {
+        oidc = registrationOidc() !== null;
+      } catch (error) {
+        if (error instanceof ProvisionError) throw new ApiError(error.status, error.code, error.message);
+        throw error;
+      }
+      if (oidc && !email) throw new ApiError(400, 'email_required', 'Email is required');
+      if (email && oidc) {
+        try { await assertOidcEmailAvailable(email); }
+        catch (error) {
+          if (error instanceof ProvisionError) throw new ApiError(error.status, error.code, error.message);
+          throw error;
+        }
+      }
+      const passwordHash = await argon2.hash(body.password, passwordParams);
+      const id = randomUUID();
       const response = await transaction(this.pool, async client => {
-        const id = randomUUID();
-        const result = await client.query(`INSERT INTO users(id,username,display_name,password_hash,avatar_seed) VALUES($1,$2,$3,$4,$5) RETURNING ${userColumns}`,
-          [id, body.username, body.displayName ?? body.username, passwordHash, parseInt(hashToken(id).slice(0,8),16)&0x7fffffff]);
+        const result = await client.query(`INSERT INTO users(id,username,display_name,password_hash,avatar_seed,email) VALUES($1,$2,$3,$4,$5,$6) RETURNING ${userColumns}`,
+          [id, body.username, body.displayName ?? body.username, passwordHash, parseInt(hashToken(id).slice(0,8),16)&0x7fffffff, email ?? null]);
         await client.query('INSERT INTO user_stats_summary(user_id) VALUES($1)', [id]);
         return this.issue(client, result.rows[0] as UserRow, body.deviceName);
       });
+      if (email && oidc) {
+        try {
+          await provisionOidcRegistration(this.pool, { id, email, displayName: body.displayName ?? body.username }, passwordHash);
+        } catch (error) {
+          await this.pool.query('DELETE FROM users WHERE id=$1', [id]);
+          if (error instanceof ProvisionError) throw new ApiError(error.status, error.code, error.message);
+          throw error;
+        }
+      }
       return reply.code(201).send(response);
     });
 
@@ -108,15 +136,42 @@ export class Auth {
     });
 
     app.post('/api/v1/auth/bind', { preHandler: auth }, async request => {
-      const body = z.object({ ...credentials, displayName }).strict().parse(request.body);
-      const passwordHash = await argon2.hash(body.password, { type: argon2.argon2id });
-      return transaction(this.pool, async client => {
-        const current = await client.query('SELECT is_guest FROM users WHERE id=$1 FOR UPDATE', [this.id(request)]);
+      const body = z.object({ ...credentials, displayName, email: emailField }).strict().parse(request.body);
+      const email = body.email?.trim().toLowerCase();
+      let oidc = false;
+      try {
+        oidc = registrationOidc() !== null;
+      } catch (error) {
+        if (error instanceof ProvisionError) throw new ApiError(error.status, error.code, error.message);
+        throw error;
+      }
+      if (oidc && !email) throw new ApiError(400, 'email_required', 'Email is required');
+      if (email && oidc) {
+        try { await assertOidcEmailAvailable(email); }
+        catch (error) {
+          if (error instanceof ProvisionError) throw new ApiError(error.status, error.code, error.message);
+          throw error;
+        }
+      }
+      const passwordHash = await argon2.hash(body.password, passwordParams);
+      const userId = this.id(request);
+      const response = await transaction(this.pool, async client => {
+        const current = await client.query('SELECT is_guest FROM users WHERE id=$1 FOR UPDATE', [userId]);
         if (!current.rows[0]?.is_guest) throw new ApiError(409, 'already_bound', 'This account already has login credentials');
-        const result = await client.query(`UPDATE users SET username=$2,password_hash=$3,is_guest=false,display_name=COALESCE($4,display_name) WHERE id=$1 RETURNING ${userColumns}`,
-          [this.id(request), body.username, passwordHash, body.displayName ?? null]);
+        const result = await client.query(`UPDATE users SET username=$2,password_hash=$3,is_guest=false,display_name=COALESCE($4,display_name),email=COALESCE($5,email) WHERE id=$1 RETURNING ${userColumns}`,
+          [userId, body.username, passwordHash, body.displayName ?? null, email ?? null]);
         return { user: userView(result.rows[0] as UserRow) };
       });
+      if (email && oidc) {
+        try {
+          await provisionOidcRegistration(this.pool, { id: userId, email, displayName: body.displayName ?? body.username }, passwordHash);
+        } catch (error) {
+          await this.pool.query('UPDATE users SET username=NULL,password_hash=NULL,is_guest=true,email=NULL WHERE id=$1', [userId]);
+          if (error instanceof ProvisionError) throw new ApiError(error.status, error.code, error.message);
+          throw error;
+        }
+      }
+      return response;
     });
 
     app.post('/api/v1/auth/refresh', async request => {

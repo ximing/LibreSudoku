@@ -15,6 +15,8 @@ const configSchema = z.object({
   OIDC_REDIRECT_URI: z.string().optional(),
   OIDC_AUDIENCE: z.string().optional(),
   OIDC_SCOPES: z.string().optional(),
+  OIDC_ADMIN_USER: z.string().optional(),
+  OIDC_ADMIN_PASSWORD: z.string().optional(),
 });
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env) {

@@ -100,6 +100,17 @@ describe('OIDC pure validation and PKCE', () => {
     {OIDC_CLIENT_ID:'bad id'}, {OIDC_AUDIENCE:'bad audience'}, {OIDC_SCOPES:'openid offline_access'},
     {WEB_ORIGIN:'https://shudu.aimo.plus/other'},
   ])('invalid OIDC configuration fails closed: %j', override => expect(resolveOidcConfig({...env,...override}).enabled).toBe(false));
+  test('localhost http is accepted outside production and rejected in production', () => {
+    const local = {...env, NODE_ENV:'development', WEB_ORIGIN:'http://localhost:3020', OIDC_REDIRECT_URI:'http://localhost:3020/api/auth/oidc/callback'};
+    expect(resolveOidcConfig(local)).toMatchObject({enabled:true, config:{webOrigin:'http://localhost:3020', redirectUri:local.OIDC_REDIRECT_URI, issuer}});
+    expect(resolveOidcConfig({...local, NODE_ENV:'production'}).enabled).toBe(false);
+    expect(resolveOidcConfig({...local, NODE_ENV:undefined}).enabled).toBe(true);
+    for (const bad of [
+      {WEB_ORIGIN:'http://127.0.0.1:3020', OIDC_REDIRECT_URI:'http://127.0.0.1:3020/api/auth/oidc/callback'},
+      {WEB_ORIGIN:'http://localhost.evil.test:3020', OIDC_REDIRECT_URI:'http://localhost.evil.test:3020/api/auth/oidc/callback'},
+      {OIDC_ISSUER:'http://localhost:3020'},
+    ]) expect(resolveOidcConfig({...local, ...bad}).enabled).toBe(false);
+  });
   test('RFC 7636 S256 vector, random entropy and constant time equality', () => {
     expect(codeChallengeS256('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
     expect(randomOidcToken()).toMatch(/^[\w-]{43}$/);

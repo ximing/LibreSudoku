@@ -6,7 +6,7 @@ import { readConfig } from '../config.js';
 
 export async function migrate(pool: pg.Pool) {
   // Same relative path from src/db and dist/db; migrations ship with the image.
-  const schemas = await Promise.all(['001_init.sql', '002_oidc.sql', '003_web_oidc.sql'].map(name => readFile(new URL(`../../migrations/${name}`, import.meta.url), 'utf8')));
+  const schemas = await Promise.all(['001_init.sql', '002_oidc.sql', '003_web_oidc.sql', '004_user_email.sql'].map(name => readFile(new URL(`../../migrations/${name}`, import.meta.url), 'utf8')));
   await transaction(pool, async client => {
     await client.query('SELECT pg_advisory_xact_lock(723503918621)');
     for (const schema of schemas) await client.query(schema);

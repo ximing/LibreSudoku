@@ -1,15 +1,19 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const required = ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_REDIRECT_URI', 'OIDC_AUDIENCE'] as const;
-export type OidcEnv = Partial<Record<(typeof required)[number] | 'OIDC_SCOPES' | 'WEB_ORIGIN', string | undefined>>;
+export type OidcEnv = Partial<Record<(typeof required)[number] | 'OIDC_SCOPES' | 'WEB_ORIGIN' | 'NODE_ENV', string | undefined>>;
 export type OidcConfig = { issuer: string; clientId: string; clientSecret: string; redirectUri: string; audience: string; scopes: string; webOrigin: string };
 export type OidcResolution = { enabled: true; config: OidcConfig } | { enabled: false; missing: string[] };
 
-function httpsUrl(raw: string): URL | null {
+function absoluteUrl(raw: string, allowLocalHttp: boolean): URL | null {
   try {
     const u = new URL(raw);
-    return u.protocol === 'https:' && !u.username && !u.password && !u.hash && !u.search ? u : null;
+    const localHttp = allowLocalHttp && u.protocol === 'http:' && u.hostname === 'localhost';
+    return (u.protocol === 'https:' || localHttp) && !u.username && !u.password && !u.hash && !u.search ? u : null;
   } catch { return null; }
+}
+function httpsUrl(raw: string): URL | null {
+  return absoluteUrl(raw, false);
 }
 
 /** Fail closed without ever returning configuration values in validation errors. */
@@ -17,9 +21,10 @@ export function resolveOidcConfig(env: OidcEnv): OidcResolution {
   const missing: string[] = required.filter(k => !env[k]?.trim());
   if (missing.length === required.length) return { enabled: false, missing: [] };
   if (missing.length) return { enabled: false, missing };
+  const localHttp = env.NODE_ENV !== 'production';
   const issuer = httpsUrl(env.OIDC_ISSUER!.trim().replace(/\/+$/, ''));
-  const redirect = httpsUrl(env.OIDC_REDIRECT_URI!.trim());
-  const origin = httpsUrl(env.WEB_ORIGIN?.trim() || 'https://shudu.aimo.plus');
+  const redirect = absoluteUrl(env.OIDC_REDIRECT_URI!.trim(), localHttp);
+  const origin = absoluteUrl(env.WEB_ORIGIN?.trim() || 'https://shudu.aimo.plus', localHttp);
   const problems: string[] = [];
   if (!issuer) problems.push('OIDC_ISSUER');
   if (!origin || origin.pathname !== '/') problems.push('WEB_ORIGIN');

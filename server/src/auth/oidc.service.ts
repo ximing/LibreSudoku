@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
 import type { JWTPayload } from 'jose';
 import type pg from 'pg';
@@ -11,6 +11,16 @@ import type { OidcConfig } from './oidc-logic.js';
 type Discovery = { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string };
 export type OidcTransaction = { state: string; nonce: string; pkce_verifier: string; mode: 'login' | 'bind'; bind_user_id: string | null; app_challenge: string | null; device_name: string; expires_at: Date; active: boolean; browser: boolean };
 const failure = (code = 'OIDC_UNAVAILABLE') => new ApiError(400, code, 'Unable to complete secure sign-in');
+
+function playerEmail(raw: unknown, issuer: string, sub: string): string {
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    const digest = createHash('sha256').update(`${issuer}\n${sub}`).digest('hex').slice(0, 32);
+    return `oidc.${digest}@users.libresudoku.invalid`;
+  }
+  const email = raw.trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw failure('OIDC_EMAIL_INVALID');
+  return email;
+}
 
 export class OidcService {
   private cachedDiscovery: { doc: Discovery; at: number } | undefined;
@@ -86,8 +96,8 @@ export class OidcService {
     if (typeof code !== 'string' || !code || code.length > 2048) throw failure('OIDC_DENIED');
     const claims = await this.verifiedClaims(code, tx);
     return transaction(this.pool, async client => {
-      // Serialize JIT/bind races for the same external identity. Never link by an
-      // email, username or shudu_user_id claim supplied by an external provider.
+      // Serialize JIT/bind races for the same external identity. A verified email
+      // matches an existing local player; username and shudu_user_id do not.
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`shudu:${this.config.issuer}:${claims.sub}`]);
       const identity = (await client.query('SELECT user_id FROM oidc_identities WHERE issuer=$1 AND sub=$2', [this.config.issuer,claims.sub])).rows[0];
       let userId: string;
@@ -101,11 +111,23 @@ export class OidcService {
         userId = tx.bind_user_id;
       } else if (identity) userId = identity.user_id;
       else {
-        userId = randomUUID();
-        await client.query('INSERT INTO users(id,display_name,avatar_seed,is_guest) VALUES($1,$2,$3,false)', [userId,displayNameFromClaims(claims.name,claims.preferred_username),randomInt(0,2147483647)]);
-        await client.query('INSERT INTO user_stats_summary(user_id) VALUES($1)', [userId]);
+        const email = playerEmail(claims.email, this.config.issuer, claims.sub);
+        const owner = email
+          ? (await client.query('SELECT id FROM users WHERE lower(email)=$1', [email])).rows[0]
+          : undefined;
+        if (owner) {
+          const other = (await client.query('SELECT sub FROM oidc_identities WHERE user_id=$1 AND issuer=$2', [owner.id, this.config.issuer])).rows[0];
+          if (other && other.sub !== claims.sub) throw failure('OIDC_IDENTITY_EXISTS');
+          userId = owner.id;
+        } else {
+          userId = randomUUID();
+          await client.query('INSERT INTO users(id,display_name,avatar_seed,is_guest,email) VALUES($1,$2,$3,false,$4)', [userId,displayNameFromClaims(claims.name,claims.preferred_username),randomInt(0,2147483647),email]);
+          await client.query('INSERT INTO user_stats_summary(user_id) VALUES($1)', [userId]);
+        }
       }
-      await client.query('INSERT INTO oidc_identities(id,user_id,issuer,sub) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', [randomUUID(),userId,this.config.issuer,claims.sub]);
+      await client.query('INSERT INTO oidc_identities(id,user_id,issuer,sub) VALUES($1,$2,$3,$4) ON CONFLICT (issuer, sub) DO NOTHING', [randomUUID(),userId,this.config.issuer,claims.sub]);
+      const stored = (await client.query('SELECT user_id FROM oidc_identities WHERE issuer=$1 AND sub=$2', [this.config.issuer, claims.sub])).rows[0];
+      if (!stored || stored.user_id !== userId) throw failure('OIDC_IDENTITY_TAKEN');
       await client.query('UPDATE users SET is_guest=false,last_login_at=NOW() WHERE id=$1', [userId]);
       if (!tx.app_challenge) return { browser:true };
       const ticket = randomOidcToken();
