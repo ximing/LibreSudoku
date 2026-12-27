@@ -15,6 +15,7 @@ import {
 import { AdaptiveLayoutPlan } from '../core/Viewport'
 import { ResolvedLang, formatTimestamp, gameTypeLabel, paletteStyleLabel, t } from '../i18n/Strings'
 import { SEED_COLOR_PRESETS, SeedColorPreset, ThemePalette } from '../theme/Palette'
+import { BoardPaint, publishBoardPaint, sharedUi } from '../ui/LiveModel'
 
 type SettingsCategory = 'appearance' | 'board' | 'gameplay' | 'assistance' | 'advancedHint' | 'language' | 'other'
 
@@ -30,8 +31,9 @@ export struct SettingsView {
   @Prop lang: ResolvedLang = 'zh'
   @Prop initialCategory: string = ''
   @Prop launchedFromGame: boolean = false
-  @Prop settingsVersion: number = 0
+  @Prop @Watch('onUiTick') settingsVersion: number = 0
 
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   settings!: AppSettings
   layout!: AdaptiveLayoutPlan
   palette!: ThemePalette
@@ -41,13 +43,13 @@ export struct SettingsView {
   onClearAllStats: () => void = () => {}
   onNotify: (msg: string) => void = () => {}
 
-  @State private activeCategory: SettingsCategory | null = null
+  @State @Watch('onUiTick') private activeCategory: SettingsCategory | null = null
   @State private customHexInput: string = ''
   @State private customDateInput: string = ''
-  @State private previewType: GameType = GameType.Default9x9
+  @State @Watch('onUiTick') private previewType: GameType = GameType.Default9x9
   @State private previewRow: number = 1
   @State private previewCol: number = 1
-  @State private previewTick: number = 0
+  @State @Watch('onUiTick') private previewTick: number = 0
   @State private showClearConfirm: boolean = false
 
   aboutToAppear(): void {
@@ -58,6 +60,28 @@ export struct SettingsView {
     } else if (this.layout.useMasterDetail) {
       this.activeCategory = 'appearance'
     }
+    this.onUiTick()
+  }
+
+  private onUiTick(): void {
+    this.syncLive()
+    if (this.activeCategory === 'board') this.publishSettingsPaint()
+  }
+
+  private syncLive(): void {
+    if (this.uiTick <= 0) return
+    this.settings = sharedUi.settings
+    this.layout = sharedUi.layout
+    this.palette = sharedUi.palette
+  }
+
+  private publishSettingsPaint(): void {
+    const spec = getBoardSpec(this.previewType)
+    const paint = new BoardPaint()
+    paint.grid = decodeBoardToGrid(this.previewBoardStr(), this.previewBoardStr(), spec.size)
+    paint.palette = this.palette
+    paint.zoomKey = `settings_${spec.size}`
+    publishBoardPaint('settings', paint)
   }
 
   private previewBoardStr(): string {
@@ -261,11 +285,12 @@ export struct SettingsView {
               }, (gt: GameType) => `pt_${gt}`)
             }
             CeramicBoard({
+              slotId: 'settings',
               boardSize: 210,
               gridSize: getBoardSpec(this.previewType).size,
               sectionHeight: getBoardSpec(this.previewType).sectionHeight,
               sectionWidth: getBoardSpec(this.previewType).sectionWidth,
-              renderVersion: this.previewTick + this.settingsVersion * 10,
+              renderVersion: this.previewTick + this.settingsVersion * 10 + this.uiTick,
               selectedRow: this.previewRow,
               selectedCol: this.previewCol,
               highlightDigit: 0,

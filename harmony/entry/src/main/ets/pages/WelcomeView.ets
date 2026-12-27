@@ -4,6 +4,7 @@ import { Cell } from '../core/Types'
 import { AdaptiveLayoutPlan } from '../core/Viewport'
 import { ResolvedLang, t } from '../i18n/Strings'
 import { ThemePalette } from '../theme/Palette'
+import { BoardPaint, publishBoardPaint, sharedUi } from '../ui/LiveModel'
 
 // Valid rule-compliant heart-shaped 9x9 Sudoku showcase (no row/col/box duplicates)
 const VALID_HEART_BOARD: string =
@@ -20,6 +21,7 @@ const VALID_HEART_BOARD: string =
 @Component
 export struct WelcomeView {
   @Prop lang: ResolvedLang = 'zh'
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   layout!: AdaptiveLayoutPlan
   palette!: ThemePalette
   onStart: () => void = () => {}
@@ -32,15 +34,39 @@ export struct WelcomeView {
   @State private renderTick: number = 0
   private heartGrid: Cell[][] = decodeBoardToGrid(VALID_HEART_BOARD, VALID_HEART_BOARD, 9)
 
+  private syncLive(): void {
+    if (this.uiTick <= 0) return
+    this.layout = sharedUi.layout
+    this.palette = sharedUi.palette
+  }
+
+  private onUiTick(): void {
+    this.syncLive()
+    this.publishWelcomePaint()
+  }
+
+  aboutToAppear(): void {
+    this.onUiTick()
+  }
+
+  private publishWelcomePaint(): void {
+    const paint = new BoardPaint()
+    paint.grid = this.heartGrid
+    paint.palette = this.palette
+    paint.zoomKey = 'welcome_9'
+    publishBoardPaint('welcome', paint)
+  }
+
   @Builder
   private buildHero() {
     Column({ space: 14 }) {
       CeramicBoard({
+        slotId: 'welcome',
         boardSize: this.layout.useTwoColumnLobby ? 236 : 204,
         gridSize: 9,
         sectionHeight: 3,
         sectionWidth: 3,
-        renderVersion: this.renderTick,
+        renderVersion: this.renderTick + this.uiTick,
         selectedRow: this.selectedRow,
         selectedCol: this.selectedCol,
         highlightDigit: 0,

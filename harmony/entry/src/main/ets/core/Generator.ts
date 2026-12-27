@@ -216,86 +216,113 @@ export function generateKillerCages(
   return cages
 }
 
-/**
- * Generates a unique classic or killer Sudoku puzzle calibrated to the requested difficulty.
- */
-export function generatePuzzle(
+interface PuzzleSearch {
+  random: SeededRandom
+  size: number
+  sectionHeight: number
+  sectionWidth: number
+  total: number
+  minEmpty: number
+  maxEmpty: number
+  targetRank: number
+  checkNodeBudget: number
+  difficulty: GameDifficulty
+  bestPuzzle: number[] | null
+  bestSolution: number[] | null
+  bestRating: RatingMetadata | null
+  bestScoreDiff: number
+}
+
+function createPuzzleSearch(
   type: GameType,
   difficulty: GameDifficulty,
-  rng?: SeededRandom,
-  maxAttempts: number = 14
-): GeneratedPuzzle {
-  const random = rng ?? SeededRandom.random()
+  rng: SeededRandom | undefined,
+  maxAttempts: number
+): PuzzleSearch {
   const spec = getBoardSpec(type)
-  const total = spec.size * spec.size
   const range = targetEmptyRange(type, difficulty)
-  const targetRank = difficultyRank(difficulty)
+  return {
+    random: rng ?? SeededRandom.random(),
+    size: spec.size,
+    sectionHeight: spec.sectionHeight,
+    sectionWidth: spec.sectionWidth,
+    total: spec.size * spec.size,
+    minEmpty: range.minEmpty,
+    maxEmpty: range.maxEmpty,
+    targetRank: difficultyRank(difficulty),
+    checkNodeBudget: spec.size === 12 ? 35000 : 120000,
+    difficulty,
+    bestPuzzle: null,
+    bestSolution: null,
+    bestRating: null,
+    bestScoreDiff: 999999
+  }
+}
 
-  let bestPuzzle: number[] | null = null
-  let bestSolution: number[] | null = null
-  let bestRating: RatingMetadata | null = null
-  let bestScoreDiff = 999999
+function attemptLimit(size: number, maxAttempts: number): number {
+  return size === 12 ? Math.min(maxAttempts, 4) : maxAttempts
+}
 
-  const attempts = spec.size === 12 ? Math.min(maxAttempts, 4) : maxAttempts
-  const checkNodeBudget = spec.size === 12 ? 35000 : 120000
+/** One generation attempt. Returns true when the puzzle already matches the target difficulty. */
+function consumeOneAttempt(search: PuzzleSearch): boolean {
+  const dlx = new DlxEngine(search.size, search.sectionHeight, search.sectionWidth, search.random)
+  const emptyBoard = new Array<number>(search.total).fill(0)
+  const fullRes = dlx.solve(emptyBoard, 1, 500000)
+  if (fullRes.solutions.length === 0) return false
 
-  for (let attempt = 0; attempt < attempts; attempt++) {
-    const dlx = new DlxEngine(spec.size, spec.sectionHeight, spec.sectionWidth, random)
-    const emptyBoard = new Array<number>(total).fill(0)
-    const fullRes = dlx.solve(emptyBoard, 1, 500000)
-    if (fullRes.solutions.length === 0) continue
+  const solution = fullRes.solutions[0]
+  const puzzle = solution.slice()
+  const targetEmpty = search.random.nextRange(search.minEmpty, search.maxEmpty)
+  const indices: number[] = []
+  for (let i = 0; i < search.total; i++) indices.push(i)
+  search.random.shuffle(indices)
 
-    const solution = fullRes.solutions[0]
-    const puzzle = solution.slice()
-    const targetEmpty = random.nextRange(range.minEmpty, range.maxEmpty)
-
-    const indices: number[] = []
-    for (let i = 0; i < total; i++) indices.push(i)
-    random.shuffle(indices)
-
-    let removed = 0
-    for (let i = 0; i < indices.length && removed < targetEmpty; i++) {
-      const idx = indices[i]
-      const orig = puzzle[idx]
-      puzzle[idx] = 0
-      if (dlx.hasAlternativeAfterRemoval(puzzle, idx, orig, checkNodeBudget)) {
-        puzzle[idx] = orig
-      } else {
-        removed++
-      }
-    }
-
-    const rated = rateLogicalPuzzle(puzzle, spec.size, spec.sectionHeight, spec.sectionWidth)
-    const rankDelta = Math.abs(difficultyRank(rated.difficulty) - targetRank)
-    const emptyDelta = Math.abs(removed - Math.floor((range.minEmpty + range.maxEmpty) / 2))
-    const score = rankDelta * 100 + emptyDelta
-
-    if (score < bestScoreDiff) {
-      bestScoreDiff = score
-      bestPuzzle = puzzle
-      bestSolution = solution
-      bestRating = rated.metadata
-    }
-
-    if (
-      difficulty === GameDifficulty.Unspecified ||
-      (rated.difficulty === difficulty && (rated.metadata.logicallySolved || difficulty === GameDifficulty.Challenge))
-    ) {
-      bestPuzzle = puzzle
-      bestSolution = solution
-      bestRating = rated.metadata
-      break
+  let removed = 0
+  for (let i = 0; i < indices.length && removed < targetEmpty; i++) {
+    const idx = indices[i]
+    const orig = puzzle[idx]
+    puzzle[idx] = 0
+    if (dlx.hasAlternativeAfterRemoval(puzzle, idx, orig, search.checkNodeBudget)) {
+      puzzle[idx] = orig
+    } else {
+      removed++
     }
   }
 
-  // Guaranteed fallback
+  const rated = rateLogicalPuzzle(puzzle, search.size, search.sectionHeight, search.sectionWidth)
+  const rankDelta = Math.abs(difficultyRank(rated.difficulty) - search.targetRank)
+  const emptyDelta = Math.abs(removed - Math.floor((search.minEmpty + search.maxEmpty) / 2))
+  const score = rankDelta * 100 + emptyDelta
+  if (score < search.bestScoreDiff) {
+    search.bestScoreDiff = score
+    search.bestPuzzle = puzzle
+    search.bestSolution = solution
+    search.bestRating = rated.metadata
+  }
+  if (
+    search.difficulty === GameDifficulty.Unspecified ||
+    (rated.difficulty === search.difficulty &&
+      (rated.metadata.logicallySolved || search.difficulty === GameDifficulty.Challenge))
+  ) {
+    search.bestPuzzle = puzzle
+    search.bestSolution = solution
+    search.bestRating = rated.metadata
+    return true
+  }
+  return false
+}
+
+function finishPuzzle(type: GameType, difficulty: GameDifficulty, search: PuzzleSearch): GeneratedPuzzle {
+  let bestPuzzle = search.bestPuzzle
+  let bestSolution = search.bestSolution
+  let bestRating = search.bestRating
   if (!bestPuzzle || !bestSolution || !bestRating) {
-    const dlx = new DlxEngine(spec.size, spec.sectionHeight, spec.sectionWidth, random)
-    const sol = dlx.solve(new Array<number>(total).fill(0), 1, 500000).solutions[0]
+    const dlx = new DlxEngine(search.size, search.sectionHeight, search.sectionWidth, search.random)
+    const sol = dlx.solve(new Array<number>(search.total).fill(0), 1, 500000).solutions[0]
     bestSolution = sol
     bestPuzzle = sol.slice()
     bestPuzzle[0] = 0
-    bestRating = rateLogicalPuzzle(bestPuzzle, spec.size, spec.sectionHeight, spec.sectionWidth).metadata
+    bestRating = rateLogicalPuzzle(bestPuzzle, search.size, search.sectionHeight, search.sectionWidth).metadata
   }
 
   let killerCagesJson: string | null = null
@@ -307,15 +334,12 @@ export function generatePuzzle(
     effortScore: bestRating.effortScore,
     scorePolicy: bestRating.scorePolicy
   }
-
   if (isKillerType(type)) {
-    const cages = generateKillerCages(bestSolution, spec.size, random)
+    const cages = generateKillerCages(bestSolution, search.size, search.random)
     killerCagesJson = encodeCages(cages)
-    // Match Android GamePuzzleGenerator: Killer retains the unique classical base givens + cages
-    // so every generated Killer puzzle is guaranteed to have a unique solution matching solvedBoard.
+    // Match Android GamePuzzleGenerator: Killer retains the unique classical base givens + cages.
     finalRating.version = `killer-classic-base-v1:${bestRating.version}`
   }
-
   return {
     type,
     difficulty: difficulty === GameDifficulty.Unspecified ? GameDifficulty.Moderate : difficulty,
@@ -324,6 +348,48 @@ export function generatePuzzle(
     killerCages: killerCagesJson,
     ratingMetadata: finalRating
   }
+}
+
+function yieldUiTurn(): Promise<void> {
+  return new Promise<void>((resolve: () => void) => {
+    setTimeout(resolve, 0)
+  })
+}
+
+/**
+ * Generates a unique classic or killer Sudoku puzzle calibrated to the requested difficulty.
+ */
+export function generatePuzzle(
+  type: GameType,
+  difficulty: GameDifficulty,
+  rng?: SeededRandom,
+  maxAttempts: number = 14
+): GeneratedPuzzle {
+  const search = createPuzzleSearch(type, difficulty, rng, maxAttempts)
+  const attempts = attemptLimit(search.size, maxAttempts)
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (consumeOneAttempt(search)) break
+  }
+  return finishPuzzle(type, difficulty, search)
+}
+
+/**
+ * Same generator as `generatePuzzle`, but yields to the UI thread between attempts
+ * so a 12×12 search or a 100-puzzle batch cannot trip the 3s/6s freeze watchdog.
+ */
+export async function generatePuzzlePaced(
+  type: GameType,
+  difficulty: GameDifficulty,
+  rng?: SeededRandom,
+  maxAttempts: number = 14
+): Promise<GeneratedPuzzle> {
+  const search = createPuzzleSearch(type, difficulty, rng, maxAttempts)
+  const attempts = attemptLimit(search.size, maxAttempts)
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    await yieldUiTurn()
+    if (consumeOneAttempt(search)) break
+  }
+  return finishPuzzle(type, difficulty, search)
 }
 
 /**
@@ -364,6 +430,13 @@ export function generateDailyChallenge(isoDate: string): GeneratedPuzzle {
   const diff = dailyDifficultyForDate(isoDate)
   const rng = new SeededRandom(seed)
   return generatePuzzle(GameType.Default9x9, diff, rng, 16)
+}
+
+export async function generateDailyChallengePaced(isoDate: string): Promise<GeneratedPuzzle> {
+  const seed = seedForDate(isoDate)
+  const diff = dailyDifficultyForDate(isoDate)
+  const rng = new SeededRandom(seed)
+  return generatePuzzlePaced(GameType.Default9x9, diff, rng, 16)
 }
 
 /**

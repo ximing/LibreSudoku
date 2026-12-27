@@ -1,7 +1,7 @@
 import { Configuration, ConfigurationConstant, errorManager, UIAbility, Want } from '@kit.AbilityKit'
 import { display, KeyboardAvoidMode, window } from '@kit.ArkUI'
 import { DisplayRect, projectHinge } from '../core/Viewport'
-import { getAppServices } from '../data/HarmonyPersistence'
+import { getAppServices, releaseAppSounds } from '../data/HarmonyPersistence'
 
 let activeMainWindow: window.Window | null = null
 
@@ -25,6 +25,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    releaseAppSounds()
     if (this.errorObserverId >= 0) {
       try {
         errorManager.off('error', this.errorObserverId)
@@ -128,8 +129,11 @@ export default class EntryAbility extends UIAbility {
           isFolded = status === display.FoldStatus.FOLD_STATUS_FOLDED
           isHalfFolded = status === display.FoldStatus.FOLD_STATUS_HALF_FOLDED
           if (!isFolded) {
-            const region = display.getCurrentFoldCreaseRegion()
-            if (region.displayId === props.displayId) {
+            const region = this.readCreaseRegion()
+            const winId = props.displayId ?? 0
+            const regionId = region.displayId ?? 0
+            const sameDisplay = winId <= 0 || regionId <= 0 || winId === regionId
+            if (sameDisplay) {
               for (let i = 0; i < region.creaseRects.length; i++) {
                 const r = region.creaseRects[i]
                 creases.push({ left: r.left, top: r.top, width: r.width, height: r.height })
@@ -166,6 +170,10 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
+  private readCreaseRegion(): display.FoldCreaseRegion {
+    return display.getCurrentFoldCreaseRegion()
+  }
+
   async onWindowStageCreate(windowStage: window.WindowStage): Promise<void> {
     try {
       const win = windowStage.getMainWindowSync()
@@ -173,6 +181,7 @@ export default class EntryAbility extends UIAbility {
       activeMainWindow = win
       await win.setWindowLayoutFullScreen(true).catch(() => {})
       AppStorage.setOrCreate('mainWindowReady', true)
+      this.measureWindow()
 
       const services = getAppServices(this.context)
       await services.repo.init()
@@ -198,6 +207,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onWindowStageDestroy(): void {
+    releaseAppSounds()
     const win = this.mainWin
     this.mainWin = null
     activeMainWindow = null

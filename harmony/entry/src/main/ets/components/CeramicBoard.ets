@@ -7,6 +7,7 @@ import {
   Note
 } from '../core/Types'
 import { hexWithAlpha, ThemePalette } from '../theme/Palette'
+import { boardPaint } from '../ui/LiveModel'
 
 /**
  * High-craft Ceramic Tabletop Sudoku Board rendered via ArkUI Canvas.
@@ -16,10 +17,12 @@ import { hexWithAlpha, ThemePalette } from '../theme/Palette'
  */
 @Component
 export struct CeramicBoard {
-  @Prop boardSize: number = 320
-  @Prop gridSize: number = 9
-  @Prop sectionHeight: number = 3
-  @Prop sectionWidth: number = 3
+  @Prop slotId: string = ''
+  @StorageProp('uiTick') @Watch('redraw') uiTick: number = 0
+  @Prop @Watch('redraw') boardSize: number = 320
+  @Prop @Watch('redraw') gridSize: number = 9
+  @Prop @Watch('redraw') sectionHeight: number = 3
+  @Prop @Watch('redraw') sectionWidth: number = 3
   @Prop @Watch('redraw') renderVersion: number = 0
   @Prop @Watch('redraw') selectedRow: number = -1
   @Prop @Watch('redraw') selectedCol: number = -1
@@ -63,8 +66,33 @@ export struct CeramicBoard {
   private basePanY: number = 0
   private lastTouchX: number = 0
   private lastTouchY: number = 0
+  private lastZoomKey: string = ''
+
+  private applySlot(): void {
+    if (this.slotId.length === 0) return
+    const paint = boardPaint(this.slotId)
+    if (!paint) return
+    if (paint.grid.length > 0) this.grid = paint.grid
+    this.solvedValues = paint.solvedValues
+    this.notes = paint.notes
+    this.cages = paint.cages
+    this.hintTarget = paint.hintTarget
+    this.hintHelpCells = paint.hintHelpCells
+    this.shimmerCells = paint.shimmerCells
+    this.shimmerOrigin = paint.shimmerOrigin
+    this.shakeCell = paint.shakeCell
+    this.popCell = paint.popCell
+    if (paint.palette) this.palette = paint.palette
+    if (paint.zoomKey.length > 0 && paint.zoomKey !== this.lastZoomKey) {
+      this.lastZoomKey = paint.zoomKey
+      this.zoomScale = 1
+      this.panX = 0
+      this.panY = 0
+    }
+  }
 
   private redraw(): void {
+    this.applySlot()
     if (!this.canvasReady) return
     this.drawBoard()
   }
@@ -113,6 +141,7 @@ export struct CeramicBoard {
   }
 
   private drawBoard(): void {
+    this.applySlot()
     const c = this.ctx
     const size = this.gridSize
     const dim = this.innerBoardPx()

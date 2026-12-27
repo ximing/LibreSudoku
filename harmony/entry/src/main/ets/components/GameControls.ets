@@ -1,8 +1,9 @@
 import { digitToChar } from '../core/Codec'
-import { formatDurationSec } from '../core/GameEngine'
+import { formatDurationSec, remainingDigitCounts } from '../core/GameEngine'
 import { GameDifficulty, MISTAKE_LIMIT_COUNT, difficultyStars } from '../core/Types'
 import { ResolvedLang, difficultyLabel, t } from '../i18n/Strings'
 import { ThemePalette } from '../theme/Palette'
+import { sharedUi } from '../ui/LiveModel'
 
 /**
  * Game Status HUD: difficulty stars pill, 3-heart life indicator (when mistake limit is enabled),
@@ -18,6 +19,7 @@ export struct GameStatusHud {
   @Prop progressRatio: number = 0
   @Prop compact: boolean = false
   @Prop lang: ResolvedLang = 'zh'
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   palette!: ThemePalette
 
   @State private lostHeartIdx: number = -1
@@ -28,6 +30,12 @@ export struct GameStatusHud {
 
   aboutToAppear(): void {
     this.prevMistakes = this.mistakes
+    this.onUiTick()
+  }
+
+  private onUiTick(): void {
+    if (this.uiTick <= 0) return
+    this.palette = sharedUi.palette
   }
 
   aboutToDisappear(): void {
@@ -106,7 +114,7 @@ export struct GameStatusHud {
                   x: this.lostHeartIdx === idx ? this.heartPulse : 1.0,
                   y: this.lostHeartIdx === idx ? this.heartPulse : 1.0
                 })
-            }, (idx: number) => `heart_${idx}_${this.mistakes}`)
+            }, (idx: number) => `heart_${idx}`)
           }
           .padding({ left: 8, right: 8, top: 4, bottom: 4 })
           .backgroundColor(this.palette.surfaceLow)
@@ -162,7 +170,17 @@ export struct GameModeStatusSlot {
   @Prop notesMode: boolean = false
   @Prop eraseMode: boolean = false
   @Prop lang: ResolvedLang = 'zh'
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   palette!: ThemePalette
+
+  aboutToAppear(): void {
+    this.onUiTick()
+  }
+
+  private onUiTick(): void {
+    if (this.uiTick <= 0) return
+    this.palette = sharedUi.palette
+  }
 
   build() {
     Row() {
@@ -210,6 +228,7 @@ export struct GameBottomControls {
   @Prop canUndo: boolean = false
   @Prop canRedo: boolean = false
   @Prop lang: ResolvedLang = 'zh'
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   remainingCounts: number[] = []
   palette!: ThemePalette
 
@@ -223,6 +242,17 @@ export struct GameBottomControls {
   onErase: () => void = () => {}
   onEraseLongPress: () => void = () => {}
   onSmartHint: () => void = () => {}
+
+  aboutToAppear(): void {
+    this.onUiTick()
+  }
+
+  private onUiTick(): void {
+    if (this.uiTick <= 0) return
+    this.palette = sharedUi.palette
+    const game = sharedUi.game
+    if (game) this.remainingCounts = remainingDigitCounts(game.grid, game.size)
+  }
 
   private digitList(): number[] {
     const out: number[] = []
@@ -295,8 +325,8 @@ export struct GameBottomControls {
         : this.palette.keycapLip
     )
     .borderRadius(13)
-    .opacity(this.showRemaining && this.remainingOf(digit) <= 0 ? 0.22 : 1.0)
-    .enabled(!(this.showRemaining && this.remainingOf(digit) <= 0))
+    .opacity(this.showRemaining && this.remainingOf(digit) <= 0 && this.activeDigit !== digit ? 0.22 : 1.0)
+    .enabled(!(this.showRemaining && this.remainingOf(digit) <= 0 && this.activeDigit !== digit))
     .gesture(
       GestureGroup(
         GestureMode.Exclusive,
@@ -379,7 +409,7 @@ export struct GameBottomControls {
         Row({ space: 5 }) {
           ForEach(row, (d: number) => {
             this.buildKeycap(d)
-          }, (d: number) => `key_${d}_${this.activeDigit}_${this.notesMode}_${this.remainingOf(d)}`)
+          }, (d: number) => `key_${d}`)
         }
         .width('100%')
       }, (_row: number[], rIdx: number) => `krow_${rIdx}_${this.columns}_${this.gridSize}`)

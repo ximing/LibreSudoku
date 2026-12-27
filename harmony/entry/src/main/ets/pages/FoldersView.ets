@@ -24,13 +24,16 @@ import {
 import { AdaptiveLayoutPlan } from '../core/Viewport'
 import { ResolvedLang, difficultyLabel, gameTypeLabel, t } from '../i18n/Strings'
 import { ThemePalette } from '../theme/Palette'
+import { BoardPaint, publishBoardPaint, sharedUi } from '../ui/LiveModel'
 
 @Component
 export struct FoldersView {
   @Prop lang: ResolvedLang = 'zh'
   @Prop dataVersion: number = 0
   @Prop pendingImportText: string = ''
+  @Prop @Watch('onImportToken') importToken: number = 0
 
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   folders: Folder[] = []
   recentFolderGames: BoardWithSavedGame[] = []
   getBoardsInFolder: (folderUid: number) => BoardWithSavedGame[] = () => []
@@ -72,7 +75,7 @@ export struct FoldersView {
   @State private showHelpDialog: boolean = false
 
   // Custom puzzle editor state
-  @State private showCreator: boolean = false
+  @State @Watch('onUiTick') private showCreator: boolean = false
   @State private editBoardUid: number = -1
   @State private creatorType: GameType = GameType.Default9x9
   @State private creatorDiff: GameDifficulty = GameDifficulty.Custom
@@ -81,7 +84,7 @@ export struct FoldersView {
   @State private creatorHistoryIdx: number = 0
   @State private creatorRow: number = 0
   @State private creatorCol: number = 0
-  @State private creatorVersion: number = 0
+  @State @Watch('onUiTick') private creatorVersion: number = 0
   @State private creatorStringInput: string = ''
   @State private showCreatorStringDialog: boolean = false
 
@@ -91,10 +94,36 @@ export struct FoldersView {
   @State private importDiff: GameDifficulty = GameDifficulty.Moderate
   @State private importNewFolderName: string = ''
 
+  private consumedImportToken: number = 0
+
   aboutToAppear(): void {
-    if (this.pendingImportText.length > 0) {
-      this.openImportContent(this.pendingImportText)
-    }
+    this.onUiTick()
+    this.consumeImport()
+  }
+
+  private onImportToken(): void {
+    this.consumeImport()
+  }
+
+  private onUiTick(): void {
+    this.syncLive()
+    if (this.showCreator) this.publishCreatorPaint()
+  }
+
+  private syncLive(): void {
+    if (this.uiTick <= 0) return
+    this.folders = sharedUi.folders
+    this.recentFolderGames = sharedUi.recentFolderGames
+    this.layout = sharedUi.layout
+    this.palette = sharedUi.palette
+  }
+
+  private consumeImport(): void {
+    if (this.importToken <= 0 || this.importToken === this.consumedImportToken) return
+    this.consumedImportToken = this.importToken
+    const text = sharedUi.importText.length > 0 ? sharedUi.importText : this.pendingImportText
+    sharedUi.importText = ''
+    if (text.length > 0) this.openImportContent(text)
   }
 
   private activeFolder(): Folder | null {
@@ -182,8 +211,10 @@ export struct FoldersView {
   }
 
   private setCreatorDigit(digit: number): void {
-    if (this.creatorRow < 0 || this.creatorRow >= this.creatorGrid.length) return
-    const cell = this.creatorGrid[this.creatorRow][this.creatorCol]
+    if (this.creatorRow < 0 || this.creatorCol < 0 || this.creatorRow >= this.creatorGrid.length) return
+    const rowCells = this.creatorGrid[this.creatorRow]
+    if (!rowCells || this.creatorCol >= rowCells.length) return
+    const cell = rowCells[this.creatorCol]
     cell.value = cell.value === digit ? 0 : digit
     cell.locked = cell.value !== 0
     this.pushCreatorSnapshot()
@@ -597,11 +628,12 @@ export struct FoldersView {
           .width('100%')
 
           CeramicBoard({
+            slotId: 'folders',
             boardSize: Math.min(this.layout.boardSize, 360),
             gridSize: getBoardSpec(this.creatorType).size,
             sectionHeight: getBoardSpec(this.creatorType).sectionHeight,
             sectionWidth: getBoardSpec(this.creatorType).sectionWidth,
-            renderVersion: this.creatorVersion,
+            renderVersion: this.creatorVersion + this.uiTick,
             selectedRow: this.creatorRow,
             selectedCol: this.creatorCol,
             highlightDigit: 0,
@@ -720,6 +752,10 @@ export struct FoldersView {
                   this.creatorType = parsed.type
                   const spec = getBoardSpec(parsed.type)
                   this.creatorGrid = decodeBoardToGrid(parsed.board, parsed.board, spec.size)
+                  this.creatorRow = 0
+                  this.creatorCol = 0
+                  this.creatorHistory = [encodeGridToString(this.creatorGrid, '0', false)]
+                  this.creatorHistoryIdx = 0
                   this.creatorVersion++
                   this.showCreatorStringDialog = false
                 })
@@ -832,6 +868,14 @@ export struct FoldersView {
     }
     .width('100%')
     .height('100%')
+  }
+
+  private publishCreatorPaint(): void {
+    const paint = new BoardPaint()
+    paint.grid = this.creatorGrid
+    paint.palette = this.palette
+    paint.zoomKey = `folders_${getBoardSpec(this.creatorType).size}`
+    publishBoardPaint('folders', paint)
   }
 
   build() {
@@ -1067,16 +1111,21 @@ export struct FoldersView {
                 .layoutWeight(1).fontColor(this.palette.onSurface).backgroundColor(this.palette.surfaceLow)
                 .enabled(!this.batchBusy)
                 .onClick(() => { this.showBatchGenDialog = false })
-              Button(this.batchBusy ? t('生成中…', 'Generating…', this.lang) : t('开始生成', 'Generate', this.lang))
+              Button(this.batchBusy
+                ? t(`生成中 ${sharedUi.batchDone}/${sharedUi.batchTotal}`, `Generating ${sharedUi.batchDone}/${sharedUi.batchTotal}`, this.lang)
+                : t('开始生成', 'Generate', this.lang))
                 .layoutWeight(1).fontColor(this.palette.onPrimary).backgroundColor(this.palette.primary)
                 .enabled(!this.batchBusy)
                 .onClick(async () => {
                   const fld = this.activeFolder()
                   if (!fld) return
                   this.batchBusy = true
-                  await this.onBatchGenerate(fld.uid, this.batchType, this.batchDiff, this.batchCount)
-                  this.batchBusy = false
-                  this.showBatchGenDialog = false
+                  try {
+                    await this.onBatchGenerate(fld.uid, this.batchType, this.batchDiff, this.batchCount)
+                    this.showBatchGenDialog = false
+                  } finally {
+                    this.batchBusy = false
+                  }
                 })
             }.width('100%')
           }

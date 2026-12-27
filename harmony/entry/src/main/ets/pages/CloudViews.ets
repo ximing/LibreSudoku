@@ -16,11 +16,13 @@ import {
 import { AdaptiveLayoutPlan } from '../core/Viewport'
 import { ResolvedLang, difficultyLabel, formatRelativeTime, gameTypeLabel, t } from '../i18n/Strings'
 import { AVATAR_PALETTE, ThemePalette } from '../theme/Palette'
+import { sharedUi } from '../ui/LiveModel'
 
 @Component
 export struct AccountView {
   @Prop lang: ResolvedLang = 'zh'
   @Prop dataVersion: number = 0
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   cloudState!: CloudPersistedState
   cloudService!: CloudSyncService
   layout!: AdaptiveLayoutPlan
@@ -61,8 +63,16 @@ export struct AccountView {
   @State private conflictSnapshot: CloudSnapshot | null = null
 
   aboutToAppear(): void {
+    this.onUiTick()
     this.serverUrlInput = this.cloudState.serverBaseUrl
     this.refreshOidcAvailability()
+  }
+
+  private onUiTick(): void {
+    if (this.uiTick <= 0) return
+    this.cloudState = sharedUi.cloudState
+    this.layout = sharedUi.layout
+    this.palette = sharedUi.palette
   }
 
   private async refreshOidcAvailability(): Promise<void> {
@@ -436,10 +446,13 @@ export struct AccountView {
         .enabled(!this.busy)
         .onClick(async () => {
           this.busy = true
-          await this.cloudService.signOut()
-          this.busy = false
-          this.onStateRefreshed()
-          this.onNotify(t('已退出云端账号', 'Signed out', this.lang))
+          try {
+            await this.cloudService.signOut()
+            this.onStateRefreshed()
+            this.onNotify(t('已退出云端账号', 'Signed out', this.lang))
+          } finally {
+            this.busy = false
+          }
         })
     }
     .width('100%')
@@ -711,6 +724,7 @@ export struct LeaderboardView {
   @Prop lang: ResolvedLang = 'zh'
   @Prop initialTab: number = 0
   @Prop isSignedIn: boolean = false
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   cloudService!: CloudSyncService
   layout!: AdaptiveLayoutPlan
   palette!: ThemePalette
@@ -724,27 +738,40 @@ export struct LeaderboardView {
   @State private loading: boolean = false
   @State private errorMsg: string = ''
   @State private response: LeaderboardResponse | null = null
+  private loadSeq: number = 0
 
   aboutToAppear(): void {
+    this.onUiTick()
     this.tab = this.initialTab
     this.loadBoard()
   }
 
+  private onUiTick(): void {
+    if (this.uiTick <= 0) return
+    this.layout = sharedUi.layout
+    this.palette = sharedUi.palette
+  }
+
   private async loadBoard(): Promise<void> {
+    const seq = ++this.loadSeq
     this.loading = true
     this.errorMsg = ''
     try {
+      let next: LeaderboardResponse
       if (this.tab === 0) {
-        this.response = await this.cloudService.getDailyLeaderboard(todayIsoDate())
+        next = await this.cloudService.getDailyLeaderboard(todayIsoDate())
       } else if (this.tab === 1) {
-        this.response = await this.cloudService.getClassicLeaderboard(this.selectedType, this.selectedDiff)
+        next = await this.cloudService.getClassicLeaderboard(this.selectedType, this.selectedDiff)
       } else {
-        this.response = await this.cloudService.getStreakLeaderboard()
+        next = await this.cloudService.getStreakLeaderboard()
       }
+      if (seq !== this.loadSeq) return
+      this.response = next
     } catch (err) {
+      if (seq !== this.loadSeq) return
       this.errorMsg = err instanceof Error ? err.message : t('加载排行榜失败', 'Failed to load leaderboard', this.lang)
     } finally {
-      this.loading = false
+      if (seq === this.loadSeq) this.loading = false
     }
   }
 

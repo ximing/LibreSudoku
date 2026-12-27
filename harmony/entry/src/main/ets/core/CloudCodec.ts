@@ -539,6 +539,14 @@ export function validateCloudBackup(payload: CloudBackupPayload): string | null 
   return null
 }
 
+function safeDecodeQuery(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw.replace(/\+/g, '%20'))
+  } catch {
+    return null
+  }
+}
+
 /**
  * Strict deep-link validator for `libresudoku://oidc/callback?ticket=...&mode=...`.
  * Matches Android OidcCallbackBus.accepts().
@@ -556,8 +564,9 @@ export function parseOidcCallbackUri(uri: string): ParsedOidcCallback | null {
     for (let i = 0; i < pairs.length; i++) {
       const eq = pairs[i].indexOf('=')
       if (eq < 0) continue
-      const k = decodeURIComponent(pairs[i].slice(0, eq))
-      const v = decodeURIComponent(pairs[i].slice(eq + 1))
+      const k = safeDecodeQuery(pairs[i].slice(0, eq))
+      const v = safeDecodeQuery(pairs[i].slice(eq + 1))
+      if (k === null || v === null) return null
       params.set(k, v)
     }
   }

@@ -133,8 +133,9 @@ export function computeAdaptiveLayout(metrics: ViewportMetrics, boardGridSize: n
     metrics.hinge.x >= 240 &&
     (safeW - metrics.hinge.x - metrics.hinge.width) >= 240
 
-  // 1. Half-folded tabletop mode (horizontal hinge splitting top & bottom)
-  if (hasHorizontalHinge && (metrics.isHalfFolded || aspect >= 0.85)) {
+  // 1. Half-folded tabletop only. A fully open device can still report a
+  // horizontal crease; aspect alone must not force the hover layout.
+  if (hasHorizontalHinge && metrics.isHalfFolded) {
     const topH = Math.floor(metrics.hinge.y)
     const gapY = Math.ceil(metrics.hinge.height)
     const botH = Math.floor(safeH - topH - gapY)

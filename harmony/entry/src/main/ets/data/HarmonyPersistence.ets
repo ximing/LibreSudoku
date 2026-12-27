@@ -8,6 +8,8 @@ import { rcp } from '@kit.RemoteCommunicationKit'
 import { pasteboard } from '@kit.BasicServicesKit'
 import { vibrator } from '@kit.SensorServiceKit'
 import { util } from '@kit.ArkTS'
+import { cryptoFramework } from '@kit.CryptoArchitectureKit'
+import { setRandomBytesImpl } from '../core/Sha256'
 import { CloudApiClient, HttpTransport, HttpTransportRequest, HttpTransportResponse } from '../cloud/CloudClient'
 import { CloudSyncService } from '../cloud/CloudSyncService'
 import { CloudPersistedState } from '../core/CloudCodec'
@@ -32,7 +34,17 @@ const KEY_CLOUD = 'cloud_state_v1'
 export class ArkHttpTransport implements HttpTransport {
   async request(req: HttpTransportRequest): Promise<HttpTransportResponse> {
     if (req.method === 'PATCH') {
-      const session = rcp.createSession()
+      const timeoutMs = req.timeoutMs > 0 ? req.timeoutMs : 15000
+      const session = rcp.createSession({
+        requestConfiguration: {
+          transfer: {
+            timeout: {
+              connectMs: timeoutMs,
+              transferMs: timeoutMs
+            }
+          }
+        }
+      })
       try {
         const hdrs: rcp.RequestHeaders = {}
         req.headers.forEach((v: string, k: string) => {
@@ -77,13 +89,38 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
   private ctx: common.UIAbilityContext
   private store: relationalStore.RdbStore | null = null
   private pref: preferences.Preferences | null = null
+  private opening: Promise<relationalStore.RdbStore> | null = null
+  private prefOpening: Promise<preferences.Preferences> | null = null
+  private ioTail: Promise<void> = Promise.resolve()
+  private inIo: boolean = false
 
   constructor(ctx: common.UIAbilityContext) {
     this.ctx = ctx
   }
 
+  private enqueueIo<T>(job: () => Promise<T>): Promise<T> {
+    if (this.inIo) return job()
+    const run = this.ioTail.then(async (): Promise<T> => {
+      this.inIo = true
+      try {
+        return await job()
+      } finally {
+        this.inIo = false
+      }
+    })
+    this.ioTail = run.then((): void => {}, (): void => {})
+    return run
+  }
+
   private async db(): Promise<relationalStore.RdbStore> {
     if (this.store) return this.store
+    if (!this.opening) this.opening = this.openStore()
+    const opened = await this.opening
+    this.store = opened
+    return opened
+  }
+
+  private async openStore(): Promise<relationalStore.RdbStore> {
     const cfg: relationalStore.StoreConfig = {
       name: DB_NAME,
       securityLevel: relationalStore.SecurityLevel.S1
@@ -107,11 +144,34 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
 
   private async prefs(): Promise<preferences.Preferences> {
     if (this.pref) return this.pref
-    this.pref = await preferences.getPreferences(this.ctx, PREF_NAME)
+    if (!this.prefOpening) {
+      this.prefOpening = preferences.getPreferences(this.ctx, PREF_NAME)
+    }
+    this.pref = await this.prefOpening
     return this.pref
   }
 
+  private async withTx(work: () => Promise<void>): Promise<void> {
+    const rdb = await this.db()
+    rdb.beginTransaction()
+    try {
+      await work()
+      rdb.commit()
+    } catch (err) {
+      try {
+        rdb.rollBack()
+      } catch {
+        // The original error is the one callers need.
+      }
+      if (err instanceof Error) {
+        throw err
+      }
+      throw new Error('Database transaction failed')
+    }
+  }
+
   async loadFolders(): Promise<Folder[]> {
+    if (!this.inIo) return this.enqueueIo(() => this.loadFolders())
     const rdb = await this.db()
     const rs = await rdb.querySql('SELECT uid, name, created_at FROM folder ORDER BY uid ASC')
     const out: Folder[] = []
@@ -130,6 +190,7 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
   }
 
   async loadBoards(): Promise<SudokuBoard[]> {
+    if (!this.inIo) return this.enqueueIo(() => this.loadBoards())
     const rdb = await this.db()
     const rs = await rdb.querySql(
       'SELECT uid, initial_board, solved_board, difficulty, type, folder_id, killer_cages, rating_metadata FROM board ORDER BY uid ASC'
@@ -166,6 +227,7 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
   }
 
   async loadSavedGames(): Promise<SavedGame[]> {
+    if (!this.inIo) return this.enqueueIo(() => this.loadSavedGames())
     const rdb = await this.db()
     const rs = await rdb.querySql(
       'SELECT board_uid, current_board, notes, timer, completed, give_up, mistakes, can_continue, last_played, started_at, finished_at FROM saved_game ORDER BY board_uid ASC'
@@ -194,6 +256,7 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
   }
 
   async loadRecords(): Promise<RecordEntry[]> {
+    if (!this.inIo) return this.enqueueIo(() => this.loadRecords())
     const rdb = await this.db()
     const rs = await rdb.querySql(
       'SELECT board_uid, type, difficulty, date, time FROM record ORDER BY time ASC'
@@ -216,6 +279,7 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
   }
 
   async saveBoard(board: SudokuBoard): Promise<void> {
+    if (!this.inIo) return this.enqueueIo(() => this.saveBoard(board))
     const rdb = await this.db()
     const ratingStr = board.ratingMetadata ? JSON.stringify(board.ratingMetadata) : null
     await rdb.executeSql(
@@ -234,13 +298,17 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
   }
 
   async deleteBoard(uid: number): Promise<void> {
-    const rdb = await this.db()
-    await rdb.executeSql('DELETE FROM record WHERE board_uid = ?', [uid])
-    await rdb.executeSql('DELETE FROM saved_game WHERE board_uid = ?', [uid])
-    await rdb.executeSql('DELETE FROM board WHERE uid = ?', [uid])
+    if (!this.inIo) return this.enqueueIo(() => this.deleteBoard(uid))
+    await this.withTx(async (): Promise<void> => {
+      const rdb = await this.db()
+      await rdb.executeSql('DELETE FROM record WHERE board_uid = ?', [uid])
+      await rdb.executeSql('DELETE FROM saved_game WHERE board_uid = ?', [uid])
+      await rdb.executeSql('DELETE FROM board WHERE uid = ?', [uid])
+    })
   }
 
   async saveSavedGame(sg: SavedGame): Promise<void> {
+    if (!this.inIo) return this.enqueueIo(() => this.saveSavedGame(sg))
     const rdb = await this.db()
     await rdb.executeSql(
       'INSERT OR REPLACE INTO saved_game (board_uid, current_board, notes, timer, completed, give_up, mistakes, can_continue, last_played, started_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -261,11 +329,13 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
   }
 
   async deleteSavedGame(uid: number): Promise<void> {
+    if (!this.inIo) return this.enqueueIo(() => this.deleteSavedGame(uid))
     const rdb = await this.db()
     await rdb.executeSql('DELETE FROM saved_game WHERE board_uid = ?', [uid])
   }
 
   async saveRecord(rec: RecordEntry): Promise<void> {
+    if (!this.inIo) return this.enqueueIo(() => this.saveRecord(rec))
     const rdb = await this.db()
     await rdb.executeSql(
       'INSERT OR REPLACE INTO record (board_uid, type, difficulty, date, time) VALUES (?, ?, ?, ?, ?)',
@@ -274,11 +344,13 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
   }
 
   async deleteRecord(boardUid: number): Promise<void> {
+    if (!this.inIo) return this.enqueueIo(() => this.deleteRecord(boardUid))
     const rdb = await this.db()
     await rdb.executeSql('DELETE FROM record WHERE board_uid = ?', [boardUid])
   }
 
   async saveFolder(folder: Folder): Promise<void> {
+    if (!this.inIo) return this.enqueueIo(() => this.saveFolder(folder))
     const rdb = await this.db()
     await rdb.executeSql(
       'INSERT OR REPLACE INTO folder (uid, name, created_at) VALUES (?, ?, ?)',
@@ -287,11 +359,14 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
   }
 
   async deleteFolder(uid: number): Promise<void> {
-    const rdb = await this.db()
-    await rdb.executeSql('DELETE FROM record WHERE board_uid IN (SELECT uid FROM board WHERE folder_id = ?)', [uid])
-    await rdb.executeSql('DELETE FROM saved_game WHERE board_uid IN (SELECT uid FROM board WHERE folder_id = ?)', [uid])
-    await rdb.executeSql('DELETE FROM board WHERE folder_id = ?', [uid])
-    await rdb.executeSql('DELETE FROM folder WHERE uid = ?', [uid])
+    if (!this.inIo) return this.enqueueIo(() => this.deleteFolder(uid))
+    await this.withTx(async (): Promise<void> => {
+      const rdb = await this.db()
+      await rdb.executeSql('DELETE FROM record WHERE board_uid IN (SELECT uid FROM board WHERE folder_id = ?)', [uid])
+      await rdb.executeSql('DELETE FROM saved_game WHERE board_uid IN (SELECT uid FROM board WHERE folder_id = ?)', [uid])
+      await rdb.executeSql('DELETE FROM board WHERE folder_id = ?', [uid])
+      await rdb.executeSql('DELETE FROM folder WHERE uid = ?', [uid])
+    })
   }
 
   async replaceAllData(
@@ -300,18 +375,22 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
     records: RecordEntry[],
     folders: Folder[]
   ): Promise<void> {
-    const rdb = await this.db()
-    await rdb.executeSql('DELETE FROM record')
-    await rdb.executeSql('DELETE FROM saved_game')
-    await rdb.executeSql('DELETE FROM board')
-    await rdb.executeSql('DELETE FROM folder')
-    for (let i = 0; i < folders.length; i++) await this.saveFolder(folders[i])
-    for (let i = 0; i < boards.length; i++) await this.saveBoard(boards[i])
-    for (let i = 0; i < savedGames.length; i++) await this.saveSavedGame(savedGames[i])
-    for (let i = 0; i < records.length; i++) await this.saveRecord(records[i])
+    if (!this.inIo) return this.enqueueIo(() => this.replaceAllData(boards, savedGames, records, folders))
+    await this.withTx(async (): Promise<void> => {
+      const rdb = await this.db()
+      await rdb.executeSql('DELETE FROM record')
+      await rdb.executeSql('DELETE FROM saved_game')
+      await rdb.executeSql('DELETE FROM board')
+      await rdb.executeSql('DELETE FROM folder')
+      for (let i = 0; i < folders.length; i++) await this.saveFolder(folders[i])
+      for (let i = 0; i < boards.length; i++) await this.saveBoard(boards[i])
+      for (let i = 0; i < savedGames.length; i++) await this.saveSavedGame(savedGames[i])
+      for (let i = 0; i < records.length; i++) await this.saveRecord(records[i])
+    })
   }
 
   async loadSettings(): Promise<AppSettings | null> {
+    if (!this.inIo) return this.enqueueIo(() => this.loadSettings())
     const p = await this.prefs()
     const raw = await p.get(KEY_SETTINGS, '')
     if (typeof raw !== 'string' || raw.length === 0) return null
@@ -323,12 +402,14 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
   }
 
   async saveSettings(settings: AppSettings): Promise<void> {
+    if (!this.inIo) return this.enqueueIo(() => this.saveSettings(settings))
     const p = await this.prefs()
     await p.put(KEY_SETTINGS, JSON.stringify(settings))
     await p.flush()
   }
 
   async loadCloudState(): Promise<CloudPersistedState | null> {
+    if (!this.inIo) return this.enqueueIo(() => this.loadCloudState())
     const p = await this.prefs()
     const raw = await p.get(KEY_CLOUD, '')
     if (typeof raw !== 'string' || raw.length === 0) return null
@@ -340,6 +421,7 @@ export class HarmonyPersistenceDriver implements PersistenceDriver {
   }
 
   async saveCloudState(state: CloudPersistedState): Promise<void> {
+    if (!this.inIo) return this.enqueueIo(() => this.saveCloudState(state))
     const p = await this.prefs()
     await p.put(KEY_CLOUD, JSON.stringify(state))
     await p.flush()
@@ -353,21 +435,29 @@ export class SoundManager {
   private ctx: common.UIAbilityContext
   private pool: media.SoundPool | null = null
   private soundIds: Map<GameEffectKind, number> = new Map()
+  private readyIds: Set<number> = new Set()
+  private pending: GameEffectKind[] = []
   private loading: boolean = false
+  private released: boolean = false
 
   constructor(ctx: common.UIAbilityContext) {
     this.ctx = ctx
   }
 
   async init(): Promise<void> {
-    if (this.pool || this.loading) return
+    if (this.pool || this.loading || this.released) return
     this.loading = true
     try {
       const info: audio.AudioRendererInfo = {
         usage: audio.StreamUsage.STREAM_USAGE_GAME,
         rendererFlags: 0
       }
-      this.pool = await media.createSoundPool(4, info)
+      const pool = await media.createSoundPool(4, info)
+      this.pool = pool
+      pool.on('loadComplete', (soundId: number) => {
+        this.readyIds.add(soundId)
+        this.drain()
+      })
       const files: Array<[GameEffectKind, string]> = [
         ['place', 'sfx_place.wav'],
         ['draft', 'sfx_draft.wav'],
@@ -380,12 +470,19 @@ export class SoundManager {
         const entry = files[i]
         try {
           const fd = await this.ctx.resourceManager.getRawFd(entry[1])
-          const id = await this.pool.load(fd.fd, fd.offset, fd.length)
+          const id = await pool.load(fd.fd, fd.offset, fd.length)
           this.soundIds.set(entry[0], id)
         } catch {
           // Ignore individual asset failure
+        } finally {
+          try {
+            this.ctx.resourceManager.closeRawFd(entry[1])
+          } catch {
+            // closeRawFd is safe to retry after a failed open
+          }
         }
       }
+      this.drain()
     } catch {
       this.pool = null
     } finally {
@@ -393,14 +490,54 @@ export class SoundManager {
     }
   }
 
+  async release(): Promise<void> {
+    this.released = true
+    this.pending = []
+    const pool = this.pool
+    this.pool = null
+    this.readyIds.clear()
+    this.soundIds.clear()
+    if (pool) {
+      try {
+        await pool.release()
+      } catch {
+        // Already torn down
+      }
+    }
+  }
+
   play(kind: GameEffectKind, enabled: boolean): void {
-    if (!enabled || kind === 'none') return
+    if (!enabled || kind === 'none' || this.released) return
     if (!this.pool) {
+      this.pending.push(kind)
       this.init().catch(() => {})
       return
     }
     const id = this.soundIds.get(kind)
-    if (id === undefined) return
+    if (id === undefined || !this.readyIds.has(id)) {
+      this.pending.push(kind)
+      return
+    }
+    this.playNow(kind, id)
+  }
+
+  private drain(): void {
+    if (!this.pool || this.pending.length === 0) return
+    const queued = this.pending.slice()
+    this.pending = []
+    for (let i = 0; i < queued.length; i++) {
+      const kind = queued[i]
+      const id = this.soundIds.get(kind)
+      if (id === undefined || !this.readyIds.has(id)) {
+        this.pending.push(kind)
+        continue
+      }
+      this.playNow(kind, id)
+    }
+  }
+
+  private playNow(kind: GameEffectKind, id: number): void {
+    if (!this.pool) return
     let vol = 0.62
     if (kind === 'draft') vol = 0.55
     else if (kind === 'erase') vol = 0.56
@@ -527,10 +664,27 @@ export class AppServices {
 }
 
 let globalServices: AppServices | null = null
+let randomInstalled: boolean = false
+
+function installPlatformRandom(): void {
+  if (randomInstalled) return
+  randomInstalled = true
+  setRandomBytesImpl((length: number): Uint8Array => {
+    const random = cryptoFramework.createRandom()
+    const blob = random.generateRandomSync(length)
+    return new Uint8Array(blob.data)
+  })
+}
 
 export function getAppServices(ctx: common.UIAbilityContext): AppServices {
+  installPlatformRandom()
   if (!globalServices) {
     globalServices = new AppServices(ctx)
   }
   return globalServices
+}
+
+export function releaseAppSounds(): void {
+  if (!globalServices) return
+  globalServices.sound.release().catch(() => {})
 }

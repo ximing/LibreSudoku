@@ -132,17 +132,23 @@ export function formatTimestamp(epochSec: number | null, dateFormat: string, lan
   const dt = new Date(epochSec * 1000)
   const yyyy = dt.getFullYear().toString()
   const yy = yyyy.slice(2)
-  const mm = (dt.getMonth() + 1).toString().padStart(2, '0')
-  const dd = dt.getDate().toString().padStart(2, '0')
-  const hh = dt.getHours().toString().padStart(2, '0')
-  const min = dt.getMinutes().toString().padStart(2, '0')
-
-  if (dateFormat === 'dd/MM/yy') return `${dd}/${mm}/${yy} ${hh}:${min}`
-  if (dateFormat === 'dd.MM.yy') return `${dd}.${mm}.${yy} ${hh}:${min}`
-  if (dateFormat === 'MM/dd/yy') return `${mm}/${dd}/${yy} ${hh}:${min}`
-  if (dateFormat === 'yyyy-MM-dd') return `${yyyy}-${mm}-${dd} ${hh}:${min}`
-  if (lang === 'zh') return `${yyyy}/${mm}/${dd} ${hh}:${min}`
-  return `${yyyy}-${mm}-${dd} ${hh}:${min}`
+  const month = (dt.getMonth() + 1).toString().padStart(2, '0')
+  const day = dt.getDate().toString().padStart(2, '0')
+  const hours = dt.getHours().toString().padStart(2, '0')
+  const minutes = dt.getMinutes().toString().padStart(2, '0')
+  const seconds = dt.getSeconds().toString().padStart(2, '0')
+  const fallback = lang === 'zh' ? 'yyyy/MM/dd HH:mm' : 'yyyy-MM-dd HH:mm'
+  let pattern = dateFormat && /[yMdHhms]/.test(dateFormat) ? dateFormat : fallback
+  if (!/HH|hh/.test(pattern)) pattern = `${pattern} HH:mm`
+  return pattern.replace(/yyyy|yy|MM|dd|HH|hh|mm|ss/g, (token: string): string => {
+    if (token === 'yyyy') return yyyy
+    if (token === 'yy') return yy
+    if (token === 'MM') return month
+    if (token === 'dd') return day
+    if (token === 'HH' || token === 'hh') return hours
+    if (token === 'mm') return minutes
+    return seconds
+  })
 }
 
 export function formatRelativeTime(epochSec: number | null, lang: ResolvedLang, nowSec?: number): string {

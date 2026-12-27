@@ -5,7 +5,13 @@ import {
   computeBoardHash,
   enqueuePendingScore
 } from '../core/CloudCodec'
-import { calculateDailyStreak, generateDailyChallenge, generatePuzzle, solveCustomPuzzle } from '../core/Generator'
+import {
+  GeneratedPuzzle,
+  calculateDailyStreak,
+  generateDailyChallengePaced,
+  generatePuzzlePaced,
+  solveCustomPuzzle
+} from '../core/Generator'
 import { computeStatistics } from '../core/GameEngine'
 import { decodeBoardValues } from '../core/Codec'
 import { todayIsoDate } from '../core/Random'
@@ -177,6 +183,11 @@ export class SudokuRepository {
   settings: AppSettings = createDefaultSettings()
   cloudState: CloudPersistedState = createDefaultCloudState()
   private initialized: boolean = false
+  private initPromise: Promise<void> | null = null
+  private writeTail: Promise<void> = Promise.resolve()
+  private inWrite: boolean = false
+  private latestSaved: Map<number, SavedGame> = new Map()
+  private uidCursor: number = 0
   private listeners: Array<() => void> = []
 
   constructor(driver: PersistenceDriver) {
@@ -196,8 +207,27 @@ export class SudokuRepository {
     }
   }
 
+  private runWrite<T>(job: () => Promise<T>): Promise<T> {
+    if (this.inWrite) return job()
+    const run = this.writeTail.then(async (): Promise<T> => {
+      this.inWrite = true
+      try {
+        return await job()
+      } finally {
+        this.inWrite = false
+      }
+    })
+    this.writeTail = run.then((): void => {}, (): void => {})
+    return run
+  }
+
   async init(): Promise<void> {
     if (this.initialized) return
+    if (!this.initPromise) this.initPromise = this.runWrite(() => this.initBody())
+    await this.initPromise
+  }
+
+  private async initBody(): Promise<void> {
     this.boards = await this.driver.loadBoards()
     this.savedGames = await this.driver.loadSavedGames()
     this.records = await this.driver.loadRecords()
@@ -214,16 +244,31 @@ export class SudokuRepository {
     } else {
       await this.driver.saveCloudState(this.cloudState)
     }
+    this.seedUidCursor()
     this.initialized = true
     this.emit()
   }
 
-  private nextBoardUid(): number {
-    let maxId = 0
+  private seedUidCursor(): void {
+    let maxId = this.uidCursor
     for (let i = 0; i < this.boards.length; i++) {
       if (this.boards[i].uid > maxId) maxId = this.boards[i].uid
     }
-    return maxId + 1
+    for (let i = 0; i < this.savedGames.length; i++) {
+      if (this.savedGames[i].uid > maxId) maxId = this.savedGames[i].uid
+    }
+    for (let i = 0; i < this.records.length; i++) {
+      if (this.records[i].boardUid > maxId) maxId = this.records[i].boardUid
+    }
+    const daily = this.settings.dailyChallengeEntry
+    if (daily && daily.boardUid > maxId) maxId = daily.boardUid
+    this.uidCursor = maxId
+  }
+
+  private nextBoardUid(): number {
+    this.seedUidCursor()
+    this.uidCursor += 1
+    return this.uidCursor
   }
 
   private nextFolderUid(): number {
@@ -329,18 +374,50 @@ export class SudokuRepository {
     folderId: number | null = null,
     nowSec?: number
   ): Promise<SudokuBoard> {
+    const gen = await generatePuzzlePaced(type, difficulty)
+    return this.runWrite(() => this.insertGeneratedBoard(gen, difficulty, folderId, nowSec, true))
+  }
+
+  /**
+   * Batch-generates folder puzzles off the UI watchdog by yielding between attempts.
+   */
+  async generateBoardsInFolder(
+    type: GameType,
+    difficulty: GameDifficulty,
+    folderId: number,
+    count: number,
+    onProgress?: (done: number, total: number) => void
+  ): Promise<number> {
+    const total = Math.max(1, Math.min(100, Math.floor(count)))
+    let added = 0
+    for (let i = 0; i < total; i++) {
+      const gen = await generatePuzzlePaced(type, difficulty)
+      await this.runWrite(() => this.insertGeneratedBoard(gen, difficulty, folderId, undefined, false))
+      added++
+      if (onProgress) onProgress(added, total)
+    }
+    return added
+  }
+
+  private async insertGeneratedBoard(
+    gen: GeneratedPuzzle,
+    difficulty: GameDifficulty,
+    folderId: number | null,
+    nowSec: number | undefined,
+    archiveActive: boolean
+  ): Promise<SudokuBoard> {
     const now = nowSec ?? Math.floor(Date.now() / 1000)
-    if (folderId === null) {
+    if (archiveActive && folderId === null) {
       for (let i = 0; i < this.savedGames.length; i++) {
         const sg = this.savedGames[i]
         if (!sg.completed && sg.canContinue) {
           sg.completed = true
           sg.canContinue = true
+          this.latestSaved.set(sg.uid, sg)
           await this.driver.saveSavedGame(sg)
         }
       }
     }
-    const gen = generatePuzzle(type, difficulty)
     const uid = this.nextBoardUid()
     const board: SudokuBoard = {
       uid,
@@ -373,7 +450,7 @@ export class SudokuRepository {
       await this.driver.saveSavedGame(sg)
       if (this.settings.saveLastSelectedDifficultyType) {
         this.settings.lastSelectedDifficulty = difficulty
-        this.settings.lastSelectedType = type
+        this.settings.lastSelectedType = gen.type
         await this.driver.saveSettings(this.settings)
       }
     }
@@ -392,7 +469,13 @@ export class SudokuRepository {
       const board = this.getBoardByUid(existing.boardUid)
       if (board) return board
     }
-    const gen = generateDailyChallenge(dateIso)
+    const gen = await generateDailyChallengePaced(dateIso)
+    return this.runWrite(async (): Promise<SudokuBoard> => {
+    const existingNow = this.settings.dailyChallengeEntry
+    if (existingNow && existingNow.dateIso === dateIso) {
+      const already = this.getBoardByUid(existingNow.boardUid)
+      if (already) return already
+    }
     const uid = this.nextBoardUid()
     const board: SudokuBoard = {
       uid,
@@ -427,6 +510,7 @@ export class SudokuRepository {
     await this.driver.saveSettings(this.settings)
     this.emit()
     return board
+    })
   }
 
   isDailyCompleted(isoDate?: string): boolean {
@@ -455,11 +539,15 @@ export class SudokuRepository {
   }
 
   async saveGameProgress(sg: SavedGame): Promise<void> {
-    const idx = this.savedGames.findIndex((item: SavedGame): boolean => item.uid === sg.uid)
-    if (idx >= 0) this.savedGames[idx] = sg
-    else this.savedGames.push(sg)
-    await this.driver.saveSavedGame(sg)
-    this.emit()
+    this.latestSaved.set(sg.uid, sg)
+    return this.runWrite(async (): Promise<void> => {
+      if (this.latestSaved.get(sg.uid) !== sg) return
+      const idx = this.savedGames.findIndex((item: SavedGame): boolean => item.uid === sg.uid)
+      if (idx >= 0) this.savedGames[idx] = sg
+      else this.savedGames.push(sg)
+      await this.driver.saveSavedGame(sg)
+      this.emit()
+    })
   }
 
   /**
@@ -472,8 +560,23 @@ export class SudokuRepository {
     hintsUsed: number,
     nowSec?: number
   ): Promise<PendingScore> {
+    this.latestSaved.set(sg.uid, sg)
+    return this.runWrite(() => this.recordGameWinBody(board, sg, hintsUsed, nowSec))
+  }
+
+  private async recordGameWinBody(
+    board: SudokuBoard,
+    sg: SavedGame,
+    hintsUsed: number,
+    nowSec?: number
+  ): Promise<PendingScore> {
     const now = nowSec ?? Math.floor(Date.now() / 1000)
-    await this.saveGameProgress(sg)
+    if (this.latestSaved.get(sg.uid) === sg) {
+      const idx = this.savedGames.findIndex((item: SavedGame): boolean => item.uid === sg.uid)
+      if (idx >= 0) this.savedGames[idx] = sg
+      else this.savedGames.push(sg)
+      await this.driver.saveSavedGame(sg)
+    }
 
     const rec: RecordEntry = {
       boardUid: board.uid,
@@ -547,16 +650,25 @@ export class SudokuRepository {
   }
 
   async deleteFolder(uid: number): Promise<void> {
-    const removedBoardUids = new Set<number>()
-    for (let i = 0; i < this.boards.length; i++) {
-      if (this.boards[i].folderId === uid) removedBoardUids.add(this.boards[i].uid)
-    }
-    this.folders = this.folders.filter((f: Folder): boolean => f.uid !== uid)
-    this.boards = this.boards.filter((b: SudokuBoard): boolean => b.folderId !== uid)
-    this.savedGames = this.savedGames.filter((sg: SavedGame): boolean => !removedBoardUids.has(sg.uid))
-    this.records = this.records.filter((r: RecordEntry): boolean => !removedBoardUids.has(r.boardUid))
-    await this.driver.deleteFolder(uid)
-    this.emit()
+    return this.runWrite(async (): Promise<void> => {
+      const removedBoardUids: number[] = []
+      for (let i = 0; i < this.boards.length; i++) {
+        if (this.boards[i].folderId === uid) removedBoardUids.push(this.boards[i].uid)
+      }
+      const removed = new Set<number>(removedBoardUids)
+      this.folders = this.folders.filter((f: Folder): boolean => f.uid !== uid)
+      this.boards = this.boards.filter((b: SudokuBoard): boolean => b.folderId !== uid)
+      this.savedGames = this.savedGames.filter((sg: SavedGame): boolean => !removed.has(sg.uid))
+      this.records = this.records.filter((r: RecordEntry): boolean => !removed.has(r.boardUid))
+      const daily = this.settings.dailyChallengeEntry
+      if (daily && removed.has(daily.boardUid)) {
+        this.settings.dailyChallengeEntry = null
+        await this.driver.saveSettings(this.settings)
+      }
+      for (let i = 0; i < removedBoardUids.length; i++) this.latestSaved.delete(removedBoardUids[i])
+      await this.driver.deleteFolder(uid)
+      this.emit()
+    })
   }
 
   async saveCustomBoard(
@@ -631,14 +743,22 @@ export class SudokuRepository {
   }
 
   async deleteBoards(boardUids: number[]): Promise<void> {
-    const set = new Set<number>(boardUids)
-    this.boards = this.boards.filter((b: SudokuBoard): boolean => !set.has(b.uid))
-    this.savedGames = this.savedGames.filter((sg: SavedGame): boolean => !set.has(sg.uid))
-    this.records = this.records.filter((r: RecordEntry): boolean => !set.has(r.boardUid))
-    for (let i = 0; i < boardUids.length; i++) {
-      await this.driver.deleteBoard(boardUids[i])
-    }
-    this.emit()
+    return this.runWrite(async (): Promise<void> => {
+      const set = new Set<number>(boardUids)
+      this.boards = this.boards.filter((b: SudokuBoard): boolean => !set.has(b.uid))
+      this.savedGames = this.savedGames.filter((sg: SavedGame): boolean => !set.has(sg.uid))
+      this.records = this.records.filter((r: RecordEntry): boolean => !set.has(r.boardUid))
+      const daily = this.settings.dailyChallengeEntry
+      if (daily && set.has(daily.boardUid)) {
+        this.settings.dailyChallengeEntry = null
+        await this.driver.saveSettings(this.settings)
+      }
+      for (let i = 0; i < boardUids.length; i++) {
+        this.latestSaved.delete(boardUids[i])
+        await this.driver.deleteBoard(boardUids[i])
+      }
+      this.emit()
+    })
   }
 
   async deleteRecord(boardUid: number): Promise<void> {
@@ -654,6 +774,8 @@ export class SudokuRepository {
     this.folders = []
     this.settings.dailyChallengeEntry = null
     this.settings.dailyCompletedDates = []
+    this.latestSaved.clear()
+    this.uidCursor = 0
     await this.driver.replaceAllData([], [], [], [])
     await this.driver.saveSettings(this.settings)
     this.emit()
@@ -682,6 +804,8 @@ export class SudokuRepository {
     }
     this.settings.dailyChallengeEntry = payload.dailyChallengeEntry
     this.settings.dailyCompletedDates = payload.dailyCompletedDates.slice()
+    this.latestSaved.clear()
+    this.seedUidCursor()
     await this.driver.saveSettings(this.settings)
     this.emit()
   }

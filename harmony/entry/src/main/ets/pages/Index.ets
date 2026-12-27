@@ -8,8 +8,10 @@ import {
   cloneState,
   computeStatistics,
   createActiveGameState,
+  recomputeErrors,
   toSavedGame
 } from '../core/GameEngine'
+import { bumpUiTick, sharedUi } from '../ui/LiveModel'
 import { applyWindowKeepScreenOn } from '../entryability/EntryAbility'
 import { todayIsoDate } from '../core/Random'
 import { AppSettings, GameDifficulty, GameType } from '../core/Types'
@@ -53,20 +55,20 @@ type RouteName =
 @Entry
 @Component
 struct Index {
-  @StorageProp('winWidth') winWidth: number = 390
-  @StorageProp('winHeight') winHeight: number = 844
-  @StorageProp('insetTop') insetTop: number = 38
-  @StorageProp('insetBottom') insetBottom: number = 24
-  @StorageProp('insetLeft') insetLeft: number = 0
-  @StorageProp('insetRight') insetRight: number = 0
-  @StorageProp('hingeX') hingeX: number = 0
-  @StorageProp('hingeY') hingeY: number = 0
-  @StorageProp('hingeWidth') hingeWidth: number = 0
-  @StorageProp('hingeHeight') hingeHeight: number = 0
-  @StorageProp('isFolded') isFolded: boolean = false
-  @StorageProp('isHalfFolded') isHalfFolded: boolean = false
-  @StorageProp('systemDark') systemDark: boolean = false
-  @StorageProp('systemIsZh') systemIsZh: boolean = true
+  @StorageProp('winWidth') @Watch('publishLive') winWidth: number = 390
+  @StorageProp('winHeight') @Watch('publishLive') winHeight: number = 844
+  @StorageProp('insetTop') @Watch('publishLive') insetTop: number = 38
+  @StorageProp('insetBottom') @Watch('publishLive') insetBottom: number = 24
+  @StorageProp('insetLeft') @Watch('publishLive') insetLeft: number = 0
+  @StorageProp('insetRight') @Watch('publishLive') insetRight: number = 0
+  @StorageProp('hingeX') @Watch('publishLive') hingeX: number = 0
+  @StorageProp('hingeY') @Watch('publishLive') hingeY: number = 0
+  @StorageProp('hingeWidth') @Watch('publishLive') hingeWidth: number = 0
+  @StorageProp('hingeHeight') @Watch('publishLive') hingeHeight: number = 0
+  @StorageProp('isFolded') @Watch('publishLive') isFolded: boolean = false
+  @StorageProp('isHalfFolded') @Watch('publishLive') isHalfFolded: boolean = false
+  @StorageProp('systemDark') @Watch('publishLive') systemDark: boolean = false
+  @StorageProp('systemIsZh') @Watch('publishLive') systemIsZh: boolean = true
   @StorageProp('pendingOidcSeq') @Watch('onPendingOidcChange') pendingOidcSeq: number = 0
   @StorageProp('pendingImportSeq') @Watch('onPendingImportChange') pendingImportSeq: number = 0
   @StorageProp('appBackgroundSeq') @Watch('onAppBackground') appBackgroundSeq: number = 0
@@ -75,10 +77,11 @@ struct Index {
 
   @State private ready: boolean = false
   @State private routeStack: RouteName[] = ['home']
-  @State private dataVersion: number = 0
+  @State @Watch('publishLive') private dataVersion: number = 0
   @State private gameState: ActiveGameState | null = null
-  @State private gameStateVersion: number = 0
+  @State @Watch('publishLive') private gameStateVersion: number = 0
   @State private generating: boolean = false
+  @State private importToken: number = 0
   @State private toastMessage: string = ''
   @State private settingsInitialCat: string = ''
   @State private settingsFromGame: boolean = false
@@ -180,9 +183,68 @@ struct Index {
       this.routeStack = this.routeStack.slice(0, this.routeStack.length - 1)
     }
     if (this.currentRoute() === 'game' && this.gameState) {
+      this.refreshGameErrors()
       this.startGameTimer()
     }
     this.syncKeepScreenOn()
+  }
+
+  private publishLive(): void {
+    if (!this.services) return
+    const repo = this.services.repo
+    sharedUi.game = this.gameState
+    sharedUi.settings = repo.settings
+    sharedUi.layout = this.currentLayout()
+    sharedUi.palette = this.currentPalette()
+    sharedUi.historyItems = repo.getAllHistoryGames()
+    sharedUi.folders = repo.folders.slice()
+    sharedUi.recentFolderGames = repo.getRecentPlayableGames(10, true)
+    sharedUi.boards = repo.boards.slice()
+    sharedUi.savedGames = repo.savedGames.slice()
+    sharedUi.records = repo.records.slice()
+    sharedUi.activeGame = repo.getActiveLobbyGame()
+    sharedUi.recentGames = repo.getRecentPlayableGames(5, false)
+    sharedUi.cloudState = repo.cloudState
+    const overall = computeStatistics(
+      repo.boards,
+      repo.savedGames,
+      repo.records,
+      GameType.Unspecified,
+      GameDifficulty.Unspecified
+    )
+    sharedUi.gamesCompleted = overall.gamesCompleted
+    sharedUi.currentStreak = overall.currentStreak
+    if (this.gameState) {
+      const scoped = computeStatistics(
+        repo.boards,
+        repo.savedGames,
+        repo.records,
+        this.gameState.type,
+        this.gameState.difficulty
+      )
+      sharedUi.bestTimeSec = scoped.bestTimeSec
+      sharedUi.avgTimeSec = scoped.averageTimeSec
+    } else {
+      sharedUi.bestTimeSec = null
+      sharedUi.avgTimeSec = null
+    }
+    bumpUiTick()
+  }
+
+  private refreshGameErrors(): void {
+    if (!this.gameState || !this.services) return
+    const next = cloneState(this.gameState)
+    recomputeErrors(
+      next.grid,
+      next.solvedValues,
+      next.size,
+      next.sectionHeight,
+      next.sectionWidth,
+      next.cages,
+      this.services.repo.settings.mistakesMethod
+    )
+    this.gameState = next
+    this.gameStateVersion++
   }
 
   private showToast(msg: string): void {
@@ -230,9 +292,11 @@ struct Index {
       const gs = this.gameState
       if (!gs || this.currentRoute() !== 'game') return
       if (gs.paused || gs.won || gs.giveUp || (gs.completed && !gs.canContinue)) return
-      gs.timerSec++
+      const next = cloneState(gs)
+      next.timerSec = gs.timerSec + 1
+      this.gameState = next
       this.gameStateVersion++
-      if (gs.timerSec % 3 === 0) {
+      if (next.timerSec % 3 === 0) {
         this.persistActiveGame()
       }
     }, 1000)
@@ -321,6 +385,14 @@ struct Index {
       this.dataVersion++
       if (out.kind === 'synced' || out.kind === 'restored') {
         this.showToast(t(`同步完成（v${out.revision}）`, `Synced (v${out.revision})`, lang))
+      } else if (out.kind === 'conflict') {
+        this.showToast(t(
+          '云端存档与本机不一致，请在账号页选择保留哪一份',
+          'Cloud save conflicts with this device. Choose which copy to keep.',
+          lang
+        ))
+      } else if (out.kind === 'error') {
+        this.showToast(out.message)
       }
     }).catch((err: Error) => {
       this.showToast(err.message || t('OIDC 登录失败', 'OIDC sign-in failed', lang))
@@ -334,8 +406,11 @@ struct Index {
     AppStorage.setOrCreate('pendingImportUri', '')
     readTextFromUri(uri).then((content: string | null) => {
       if (content && content.length > 0) {
+        sharedUi.importText = content
+        sharedUi.importToken += 1
+        this.importToken = sharedUi.importToken
         this.pendingImportContent = content
-        this.pushRoute('folders')
+        if (this.currentRoute() !== 'folders') this.pushRoute('folders')
       }
     })
   }
@@ -376,20 +451,8 @@ struct Index {
           } else if (this.currentRoute() === 'home') {
             HomeView({
               lang: this.resolvedLang(),
-              completedCount: computeStatistics(
-                this.services.repo.boards,
-                this.services.repo.savedGames,
-                this.services.repo.records,
-                GameType.Unspecified,
-                GameDifficulty.Unspecified
-              ).gamesCompleted,
-              currentStreak: computeStatistics(
-                this.services.repo.boards,
-                this.services.repo.savedGames,
-                this.services.repo.records,
-                GameType.Unspecified,
-                GameDifficulty.Unspecified
-              ).currentStreak,
+              completedCount: sharedUi.gamesCompleted,
+              currentStreak: sharedUi.currentStreak,
               dailyStreak: this.services.repo.getDailyStreak(),
               dailyCompleted: this.services.repo.isDailyCompleted(),
               dailyInProgressPct: ((): number => {
@@ -456,20 +519,8 @@ struct Index {
             GameView({
               lang: this.resolvedLang(),
               stateVersion: this.gameStateVersion,
-              bestTimeSec: computeStatistics(
-                this.services.repo.boards,
-                this.services.repo.savedGames,
-                this.services.repo.records,
-                this.gameState.type,
-                this.gameState.difficulty
-              ).bestTimeSec,
-              avgTimeSec: computeStatistics(
-                this.services.repo.boards,
-                this.services.repo.savedGames,
-                this.services.repo.records,
-                this.gameState.type,
-                this.gameState.difficulty
-              ).averageTimeSec,
+              bestTimeSec: sharedUi.bestTimeSec,
+              avgTimeSec: sharedUi.avgTimeSec,
               gameState: this.gameState,
               settings: this.services.repo.settings,
               layout: this.currentLayout(),
@@ -524,6 +575,7 @@ struct Index {
               lang: this.resolvedLang(),
               dataVersion: this.dataVersion,
               pendingImportText: this.pendingImportContent,
+              importToken: this.importToken,
               folders: this.services.repo.folders,
               recentFolderGames: this.services.repo.getRecentPlayableGames(10, true),
               getBoardsInFolder: (fid: number) => this.services!.repo.getBoardsInFolder(fid),
@@ -542,10 +594,21 @@ struct Index {
               },
               onPickImportFile: () => pickTextFile(this.services!.ctx),
               onBatchGenerate: async (folderUid: number, type: GameType, diff: GameDifficulty, count: number) => {
-                for (let i = 0; i < count; i++) {
-                  await this.services!.repo.createNewGeneratedGame(type, diff, folderUid)
-                }
-                this.showToast(t(`已生成 ${count} 道题目`, `Generated ${count} puzzles`, this.resolvedLang()))
+                sharedUi.batchDone = 0
+                sharedUi.batchTotal = count
+                bumpUiTick()
+                const added = await this.services!.repo.generateBoardsInFolder(
+                  type,
+                  diff,
+                  folderUid,
+                  count,
+                  (done: number, total: number) => {
+                    sharedUi.batchDone = done
+                    sharedUi.batchTotal = total
+                    bumpUiTick()
+                  }
+                )
+                this.showToast(t(`已生成 ${added} 道题目`, `Generated ${added} puzzles`, this.resolvedLang()))
               },
               onSaveCustomBoard: async (init: string, sol: string, type: GameType, diff: GameDifficulty, fid: number, editUid: number) => {
                 await this.services!.repo.saveCustomBoard(init, sol, type, diff, fid, editUid)
@@ -656,6 +719,7 @@ struct Index {
               onUpdateSettings: (mutator: (s: AppSettings) => void) => {
                 this.services!.repo.updateSettings(mutator).then(() => {
                   this.syncKeepScreenOn()
+                  if (this.gameState) this.refreshGameErrors()
                 })
               },
               onClearAllStats: () => {

@@ -4,6 +4,7 @@ import { Cell, CellCoord, Note } from '../core/Types'
 import { AdaptiveLayoutPlan } from '../core/Viewport'
 import { ResolvedLang, formatTimestamp, t } from '../i18n/Strings'
 import { ThemePalette } from '../theme/Palette'
+import { BoardPaint, publishBoardPaint, sharedUi } from '../ui/LiveModel'
 
 interface InteractiveStep {
   board: string
@@ -221,14 +222,15 @@ const TUTORIAL_LESSONS: TutorialLesson[] = [
 @Component
 export struct LearnView {
   @Prop lang: ResolvedLang = 'zh'
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   layout!: AdaptiveLayoutPlan
   palette!: ThemePalette
   onBack: () => void = () => {}
 
-  @State private tab: 'sudoku' | 'app' = 'sudoku'
-  @State private selectedId: string = 'rules'
-  @State private stepIdx: number = 0
-  @State private highlightErrors: boolean = true
+  @State @Watch('onUiTick') private tab: 'sudoku' | 'app' = 'sudoku'
+  @State @Watch('onUiTick') private selectedId: string = 'rules'
+  @State @Watch('onUiTick') private stepIdx: number = 0
+  @State @Watch('onUiTick') private highlightErrors: boolean = true
   @State private tappedRow: number = -1
   @State private tappedCol: number = -1
   @State private boardRenderSeq: number = 0
@@ -247,6 +249,12 @@ export struct LearnView {
     return lesson.steps[safe]
   }
 
+  private syncLive(): void {
+    if (this.uiTick <= 0) return
+    this.layout = sharedUi.layout
+    this.palette = sharedUi.palette
+  }
+
   private buildStepGrid(step: InteractiveStep): Cell[][] {
     const grid = decodeBoardToGrid(step.board, step.board, 9)
     if (this.highlightErrors) {
@@ -261,6 +269,28 @@ export struct LearnView {
 
   private stepNotes(step: InteractiveStep): Note[] {
     return decodeNotes(step.notes, 9)
+  }
+
+  private publishLearnPaint(): void {
+    const lesson = this.currentLesson()
+    const step = this.currentStep(lesson)
+    const paint = new BoardPaint()
+    paint.grid = this.buildStepGrid(step)
+    paint.notes = this.stepNotes(step)
+    paint.hintTarget = step.targetCell
+    paint.hintHelpCells = step.highlightCells
+    paint.palette = this.palette
+    paint.zoomKey = `learn_${lesson.id}_${this.stepIdx}`
+    publishBoardPaint('learn', paint)
+  }
+
+  private onUiTick(): void {
+    this.syncLive()
+    this.publishLearnPaint()
+  }
+
+  aboutToAppear(): void {
+    this.onUiTick()
   }
 
   @Builder
@@ -284,11 +314,12 @@ export struct LearnView {
         .width('100%')
 
         CeramicBoard({
+          slotId: 'learn',
           boardSize: Math.min(this.layout.boardSize, 320),
           gridSize: 9,
           sectionHeight: 3,
           sectionWidth: 3,
-          renderVersion: this.boardRenderSeq + this.stepIdx * 10 + (this.highlightErrors ? 1 : 0),
+          renderVersion: this.boardRenderSeq + this.stepIdx * 10 + (this.highlightErrors ? 1 : 0) + this.uiTick,
           selectedRow: this.tappedRow,
           selectedCol: this.tappedCol,
           highlightDigit: 0,
@@ -492,6 +523,7 @@ export struct LearnView {
 @Component
 export struct MoreView {
   @Prop lang: ResolvedLang = 'zh'
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   layout!: AdaptiveLayoutPlan
   palette!: ThemePalette
 
@@ -514,6 +546,16 @@ export struct MoreView {
       Text('›').fontSize(18).fontColor(this.palette.onSurfaceMuted)
     }
     .width('100%').padding(14).onClick(action)
+  }
+
+  private onUiTick(): void {
+    if (this.uiTick <= 0) return
+    this.layout = sharedUi.layout
+    this.palette = sharedUi.palette
+  }
+
+  aboutToAppear(): void {
+    this.onUiTick()
   }
 
   build() {
@@ -557,6 +599,7 @@ export struct BackupView {
   @Prop lang: ResolvedLang = 'zh'
   @Prop lastBackupAt: number | null = null
   @Prop dateFormat: string = ''
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   layout!: AdaptiveLayoutPlan
   palette!: ThemePalette
 
@@ -570,6 +613,16 @@ export struct BackupView {
   @State private busy: boolean = false
   @State private showRestoreConfirm: boolean = false
   @State private restoreErrorDetail: string = ''
+
+  private onUiTick(): void {
+    if (this.uiTick <= 0) return
+    this.layout = sharedUi.layout
+    this.palette = sharedUi.palette
+  }
+
+  aboutToAppear(): void {
+    this.onUiTick()
+  }
 
   build() {
     Stack() {
@@ -602,8 +655,11 @@ export struct BackupView {
             .enabled(!this.busy)
             .onClick(async () => {
               this.busy = true
-              await this.onExportBackup(this.includeSettingsExport)
-              this.busy = false
+              try {
+                await this.onExportBackup(this.includeSettingsExport)
+              } finally {
+                this.busy = false
+              }
             })
 
           Divider().color(this.palette.outlineSoft).margin({ top: 6, bottom: 6 })
@@ -651,9 +707,12 @@ export struct BackupView {
                 .onClick(async () => {
                   this.showRestoreConfirm = false
                   this.busy = true
-                  const err = await this.onRestoreBackup(this.restoreSettingsImport)
-                  this.busy = false
-                  if (err) this.restoreErrorDetail = err
+                  try {
+                    const err = await this.onRestoreBackup(this.restoreSettingsImport)
+                    if (err) this.restoreErrorDetail = err
+                  } finally {
+                    this.busy = false
+                  }
                 })
             }.width('100%')
           }
@@ -694,12 +753,23 @@ export struct BackupView {
 @Component
 export struct AboutView {
   @Prop lang: ResolvedLang = 'zh'
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   layout!: AdaptiveLayoutPlan
   palette!: ThemePalette
 
   onBack: () => void = () => {}
   onOpenUrl: (url: string) => void = () => {}
   @State private showLicenses: boolean = false
+
+  private onUiTick(): void {
+    if (this.uiTick <= 0) return
+    this.layout = sharedUi.layout
+    this.palette = sharedUi.palette
+  }
+
+  aboutToAppear(): void {
+    this.onUiTick()
+  }
 
   build() {
     Stack() {

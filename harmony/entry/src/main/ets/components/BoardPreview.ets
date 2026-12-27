@@ -1,17 +1,19 @@
 import { decodeBoardValues, digitToChar } from '../core/Codec'
 import { GameType, getBoardSpec } from '../core/Types'
 import { ThemePalette } from '../theme/Palette'
+import { sharedUi } from '../ui/LiveModel'
 
 /**
  * Lightweight miniature Sudoku board renderer for Lobby, History, Folders, Import, and Theme previews.
  */
 @Component
 export struct BoardPreview {
-  @Prop boardString: string = ''
-  @Prop initialString: string = ''
-  @Prop gameType: GameType = GameType.Default9x9
-  @Prop previewSize: number = 88
+  @Prop @Watch('redraw') boardString: string = ''
+  @Prop @Watch('redraw') initialString: string = ''
+  @Prop @Watch('redraw') gameType: GameType = GameType.Default9x9
+  @Prop @Watch('redraw') previewSize: number = 88
   @Prop @Watch('redraw') themeKey: string = ''
+  @StorageProp('uiTick') @Watch('redraw') uiTick: number = 0
   palette!: ThemePalette
 
   private settings: RenderingContextSettings = new RenderingContextSettings(true)
@@ -24,6 +26,7 @@ export struct BoardPreview {
   }
 
   private draw(): void {
+    if (this.uiTick > 0) this.palette = sharedUi.palette
     const c = this.ctx
     const pal = this.palette
     const dim = this.previewSize

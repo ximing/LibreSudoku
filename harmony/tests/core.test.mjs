@@ -71,6 +71,7 @@ import {
   projectHinge
 } from '../entry/src/main/ets/core/Viewport.ts'
 import { buildThemePalette } from '../entry/src/main/ets/theme/Palette.ts'
+import { formatTimestamp } from '../entry/src/main/ets/i18n/Strings.ts'
 
 test('SHA-256 matches Node crypto and PKCE generates valid S256 pair', () => {
   for (const sample of ['', 'abc', 'Default9x9:530070000', '数独测试🧩']) {
@@ -656,4 +657,213 @@ test('P0 regression: Android Technique enum compatibility, lossless local JSON b
     dailyCompletedDates: []
   })
   assert.equal(repo.getActiveLobbyGame(), null)
+})
+
+test('Stability regression: hints, digit-first, uid cursor, stale save, dates, hinge, and score queue', async () => {
+  const settings = createDefaultSettings()
+  settings.inputMethod = InputMethod.DigitFirst
+  settings.mistakesMethod = MistakesMethod.CompareSolution
+  settings.advancedHint.enabled = true
+  const gen = generatePuzzle(GameType.Default6x6, GameDifficulty.Easy, new SeededRandom(21), 4)
+  const spec = getBoardSpec(GameType.Default6x6)
+  const sol = decodeBoardValues(gen.solvedBoard, spec.size)
+  const board = {
+    uid: 7,
+    initialBoard: gen.initialBoard,
+    solvedBoard: gen.solvedBoard,
+    difficulty: gen.difficulty,
+    type: gen.type,
+    folderId: null,
+    killerCages: null,
+    ratingMetadata: gen.ratingMetadata
+  }
+  let state = createActiveGameState(board, null, settings, 3000)
+
+  let locked = null
+  for (let r = 0; r < spec.size && !locked; r++) {
+    for (let c = 0; c < spec.size; c++) {
+      if (state.grid[r][c].locked && state.grid[r][c].value !== 0) {
+        locked = { row: r, col: c }
+        break
+      }
+    }
+  }
+  assert.ok(locked)
+  state.selectedCell = locked
+  const kept = state.grid[locked.row][locked.col].value
+  const hinted = useRegularHint(state, settings)
+  assert.equal(hinted.state.grid[locked.row][locked.col].value, kept)
+  assert.equal(hinted.state.timerSec, 30)
+  assert.equal(hinted.state.hintsUsed, 1)
+
+  const grid = decodeBoardToGrid(gen.initialBoard, gen.initialBoard, spec.size)
+  let er = -1
+  let ec = -1
+  for (let r = 0; r < spec.size && er < 0; r++) {
+    for (let c = 0; c < spec.size; c++) {
+      if (grid[r][c].value === 0) {
+        er = r
+        ec = c
+        break
+      }
+    }
+  }
+  const solDigit = sol[er * spec.size + ec]
+  const wrong = solDigit === 1 ? 2 : 1
+  const hint = findAdvancedHint(
+    grid,
+    sol,
+    [{ row: er, col: ec, value: wrong }],
+    GameType.Default6x6,
+    settings.advancedHint
+  )
+  if (hint && hint.kind !== AdvancedHintKind.WrongValue) {
+    const idx = hint.targetCell.row * spec.size + hint.targetCell.col
+    assert.equal(hint.targetValue, sol[idx])
+  }
+  state.activeAdvancedHint = {
+    kind: AdvancedHintKind.NakedSingle,
+    targetCell: { row: er, col: ec },
+    targetValue: wrong,
+    helpCells: [],
+    unitKind: 'cell',
+    unitIndex: 0
+  }
+  const rejected = applyActiveAdvancedHint(state, settings)
+  assert.equal(rejected.state.grid[er][ec].value, 0)
+  assert.equal(rejected.state.activeAdvancedHint, null)
+
+  let digit = 0
+  const counts = remainingDigitCounts(state.grid, spec.size)
+  for (let d = 1; d <= spec.size; d++) {
+    if (counts[d] > 0) {
+      digit = d
+      break
+    }
+  }
+  state = tapNumberKey(state, digit, settings).state
+  assert.equal(state.digitFirstNumber, digit)
+  for (let r = 0; r < spec.size; r++) {
+    for (let c = 0; c < spec.size; c++) {
+      if (state.grid[r][c].value === 0 && sol[r * spec.size + c] === digit) {
+        state = applyDigitToCell(state, r, c, digit, false, settings).state
+      }
+    }
+  }
+  assert.equal(remainingDigitCounts(state.grid, spec.size)[digit], 0)
+  assert.equal(state.digitFirstNumber, 0)
+
+  const repo = new SudokuRepository(new MemoryPersistenceDriver())
+  await repo.init()
+  const daily = await repo.getOrCreateDailyChallenge('2026-12-27', 1700000100)
+  const folder = await repo.createFolder('Pack', 1700000101)
+  await repo.moveBoardsToFolder([daily.uid], folder.uid)
+  await repo.deleteFolder(folder.uid)
+  assert.equal(repo.settings.dailyChallengeEntry, null)
+  const nextBoard = await repo.createNewGeneratedGame(GameType.Default6x6, GameDifficulty.Easy, null, 1700000102)
+  assert.ok(nextBoard.uid > daily.uid)
+
+  const saved = repo.getSavedGameByUid(nextBoard.uid)
+  assert.ok(saved)
+  const older = Object.assign({}, saved, { timerSec: 4, completed: false, canContinue: true })
+  const newer = Object.assign({}, saved, { timerSec: 40, completed: true, canContinue: false })
+  await Promise.all([repo.saveGameProgress(older), repo.saveGameProgress(newer)])
+  const persisted = repo.getSavedGameByUid(nextBoard.uid)
+  assert.equal(persisted.timerSec, 40)
+  assert.equal(persisted.completed, true)
+
+  const stamped = formatTimestamp(Math.floor(Date.UTC(2026, 0, 2, 3, 4, 5) / 1000), 'dd/MM/yy', 'en')
+  assert.match(stamped, /^\d{2}\/\d{2}\/\d{2} \d{2}:\d{2}$/)
+  assert.equal(parseOidcCallbackUri('libresudoku://oidc/callback?ticket=%E0%A4%A'), null)
+
+  const hHinge = projectHinge(
+    { left: 0, top: 0, width: 2160, height: 2160 },
+    [{ left: 0, top: 1080, width: 2160, height: 30 }],
+    3
+  )
+  const opened = computeAdaptiveLayout({
+    width: 720, height: 720, insetTop: 24, insetBottom: 16, insetLeft: 0, insetRight: 0,
+    hinge: hHinge, isFolded: false, isHalfFolded: false
+  }, 9)
+  assert.notEqual(opened.gameLayout, 'tabletop-vertical')
+
+  const summary = { gamesCompleted: 1, currentStreak: 1, bestStreak: 1, dailyStreak: 0 }
+  const scoreBad = {
+    boardHash: 'h-bad', gameType: GameType.Default9x9, difficulty: GameDifficulty.Easy,
+    durationMs: 111, mistakes: 0, hintsUsed: 0, isDaily: false, dailyDate: null, statsSummary: summary
+  }
+  const scoreOk = {
+    boardHash: 'h-ok', gameType: GameType.Default9x9, difficulty: GameDifficulty.Easy,
+    durationMs: 10, mistakes: 0, hintsUsed: 0, isDaily: false, dailyDate: null, statsSummary: summary
+  }
+  const scoreNew = {
+    boardHash: 'h-new', gameType: GameType.Default9x9, difficulty: GameDifficulty.Easy,
+    durationMs: 12, mistakes: 0, hintsUsed: 0, isDaily: false, dailyDate: null, statsSummary: summary
+  }
+  const scoreConflict = {
+    boardHash: 'h-409', gameType: GameType.Default9x9, difficulty: GameDifficulty.Easy,
+    durationMs: 222, mistakes: 0, hintsUsed: 0, isDaily: false, dailyDate: null, statsSummary: summary
+  }
+  const scoreLater = {
+    boardHash: 'h-later', gameType: GameType.Default9x9, difficulty: GameDifficulty.Easy,
+    durationMs: 333, mistakes: 0, hintsUsed: 0, isDaily: false, dailyDate: null, statsSummary: summary
+  }
+  const user = {
+    id: 'u1', username: null, displayName: 'Player', avatarSeed: 1,
+    isGuest: true, createdAt: '2026-12-27T00:00:00Z', oidcLinked: false, hasPassword: false
+  }
+  let calls = []
+  const transport = {
+    async request(req) {
+      if (!req.url.endsWith('/api/v1/scores')) return { status: 404, body: '{"error":"not_found","message":"missing"}' }
+      const parsed = JSON.parse(req.body)
+      calls.push(parsed.durationMs)
+      if (parsed.durationMs === 111) return { status: 400, body: '{"error":"bad_score","message":"no"}' }
+      if (parsed.durationMs === 222) return { status: 409, body: '{"error":"conflict","message":"wait"}' }
+      if (parsed.durationMs === 10) {
+        await repo.updateCloudState((c) => {
+          c.pendingScores = c.pendingScores.concat([scoreNew])
+        })
+      }
+      return { status: 200, body: '{"scoreId":"s","improved":true}' }
+    }
+  }
+  const sync = new CloudSyncService(repo, new CloudApiClient(transport), 'HarmonyOS')
+  await repo.updateCloudState((c) => {
+    c.accessToken = 'tok'
+    c.refreshToken = 'ref'
+    c.user = user
+    c.pendingScores = [scoreBad, scoreOk]
+  })
+  const flushed = await sync.flushPendingScores()
+  assert.equal(flushed, 1)
+  assert.deepEqual(calls, [111, 10])
+  assert.equal(repo.cloudState.pendingScores.length, 1)
+  assert.equal(repo.cloudState.pendingScores[0].boardHash, 'h-new')
+
+  calls = []
+  await repo.updateCloudState((c) => {
+    c.pendingScores = [scoreConflict, scoreLater]
+  })
+  const blocked = await sync.flushPendingScores()
+  assert.equal(blocked, 0)
+  assert.deepEqual(calls, [222])
+  assert.equal(repo.cloudState.pendingScores.length, 2)
+  assert.equal(repo.cloudState.pendingScores[0].durationMs, 222)
+  assert.equal(repo.cloudState.pendingScores[1].durationMs, 333)
+
+  await repo.updateCloudState((c) => {
+    c.pendingOidc = {
+      verifier: 'verifier',
+      mode: 'login',
+      baseUrl: 'https://shudu.aimo.plus',
+      userId: null,
+      startedAt: Math.floor(Date.now() / 1000) - 700
+    }
+  })
+  await assert.rejects(
+    () => sync.handleOidcCallback('libresudoku://oidc/callback?ticket=abcDEF1234567890123456789012345678901234567&mode=login'),
+    /expired/
+  )
+  assert.equal(repo.cloudState.pendingOidc, null)
 })

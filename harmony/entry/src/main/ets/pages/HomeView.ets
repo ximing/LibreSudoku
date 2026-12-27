@@ -13,6 +13,7 @@ import {
 import { AdaptiveLayoutPlan } from '../core/Viewport'
 import { ResolvedLang, difficultyLabel, formatRelativeTime, gameTypeLabel, t } from '../i18n/Strings'
 import { AVATAR_PALETTE, ThemePalette } from '../theme/Palette'
+import { sharedUi } from '../ui/LiveModel'
 
 const SHOWCASE_ART_BOARD: string =
   '530070000' +
@@ -43,6 +44,7 @@ export struct HomeView {
   @Prop generating: boolean = false
   @Prop revision: number = 0
 
+  @StorageProp('uiTick') @Watch('syncLive') uiTick: number = 0
   activeGame: BoardWithSavedGame | null = null
   recentGames: BoardWithSavedGame[] = []
   layout!: AdaptiveLayoutPlan
@@ -65,6 +67,18 @@ export struct HomeView {
   @State private showModePicker: boolean = false
   @State private showRecentSheet: boolean = false
   @State private showConfirmReplace: boolean = false
+
+  private syncLive(): void {
+    if (this.uiTick <= 0) return
+    this.activeGame = sharedUi.activeGame
+    this.recentGames = sharedUi.recentGames
+    this.layout = sharedUi.layout
+    this.palette = sharedUi.palette
+  }
+
+  aboutToAppear(): void {
+    this.syncLive()
+  }
 
   private todayDate(): string {
     return todayIsoDate()

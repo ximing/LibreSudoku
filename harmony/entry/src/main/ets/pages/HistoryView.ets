@@ -21,6 +21,7 @@ import {
 import { AdaptiveLayoutPlan } from '../core/Viewport'
 import { ResolvedLang, difficultyLabel, formatTimestamp, gameTypeLabel, t } from '../i18n/Strings'
 import { ThemePalette } from '../theme/Palette'
+import { BoardPaint, publishBoardPaint, sharedUi } from '../ui/LiveModel'
 
 type SortField = 'lastPlayed' | 'startedAt' | 'timer' | 'uid'
 type StateFilter = 'all' | 'completed' | 'inProgress'
@@ -32,6 +33,7 @@ export struct HistoryView {
   @Prop initialSelectedUid: number = -1
   @Prop dataVersion: number = 0
 
+  @StorageProp('uiTick') @Watch('refreshHistory') uiTick: number = 0
   items: BoardWithSavedGame[] = []
   layout!: AdaptiveLayoutPlan
   palette!: ThemePalette
@@ -41,24 +43,28 @@ export struct HistoryView {
   onDeleteGame: (uid: number) => void = () => {}
   onCopyString: (text: string) => void = () => {}
 
-  @State private selectedUid: number = -1
+  @State @Watch('refreshHistory') private selectedUid: number = -1
   @State private showFilterSheet: boolean = false
-  @State private sortAsc: boolean = false
-  @State private sortField: SortField = 'lastPlayed'
-  @State private stateFilter: StateFilter = 'all'
-  @State private selectedDiffs: GameDifficulty[] = []
-  @State private selectedTypes: GameType[] = []
+  @State @Watch('refreshHistory') private sortAsc: boolean = false
+  @State @Watch('refreshHistory') private sortField: SortField = 'lastPlayed'
+  @State @Watch('refreshHistory') private stateFilter: StateFilter = 'all'
+  @State @Watch('refreshHistory') private selectedDiffs: GameDifficulty[] = []
+  @State @Watch('refreshHistory') private selectedTypes: GameType[] = []
 
   // Detail pane state
-  @State private previewTab: number = 0 // 0=Current, 1=Initial
+  @State @Watch('refreshHistory') private previewTab: number = 0 // 0=Current, 1=Initial
   @State private showExportSheet: boolean = false
   @State private exportInitial: boolean = false
   @State private exportEmptyChar: string = '.'
+
+  private visibleItems: BoardWithSavedGame[] = []
+  private listSelectedUid: number = -1
 
   aboutToAppear(): void {
     if (this.initialSelectedUid > 0) {
       this.selectedUid = this.initialSelectedUid
     }
+    this.refreshHistory()
   }
 
   private filteredItems(): BoardWithSavedGame[] {
@@ -90,14 +96,31 @@ export struct HistoryView {
     return out
   }
 
-  private selectedItem(): BoardWithSavedGame | null {
-    const list = this.filteredItems()
-    if (this.selectedUid > 0) {
-      const hit = list.find((i: BoardWithSavedGame): boolean => i.board.uid === this.selectedUid)
-      if (hit) return hit
+  private prepareHistory(): void {
+    if (this.uiTick > 0) {
+      this.items = sharedUi.historyItems
+      this.layout = sharedUi.layout
+      this.palette = sharedUi.palette
     }
-    if (this.layout.useMasterDetail && list.length > 0) {
-      return list[0]
+    this.visibleItems = this.filteredItems()
+    this.listSelectedUid = -1
+    if (this.selectedUid > 0) {
+      for (let i = 0; i < this.visibleItems.length; i++) {
+        if (this.visibleItems[i].board.uid === this.selectedUid) {
+          this.listSelectedUid = this.selectedUid
+          break
+        }
+      }
+    }
+    if (this.listSelectedUid < 0 && this.layout.useMasterDetail && this.visibleItems.length > 0) {
+      this.listSelectedUid = this.visibleItems[0].board.uid
+    }
+  }
+
+  private selectedItem(): BoardWithSavedGame | null {
+    if (this.listSelectedUid <= 0) return null
+    for (let i = 0; i < this.visibleItems.length; i++) {
+      if (this.visibleItems[i].board.uid === this.listSelectedUid) return this.visibleItems[i]
     }
     return null
   }
@@ -197,7 +220,7 @@ export struct HistoryView {
             .width('100%')
             .padding(12)
             .backgroundColor(
-              this.selectedItem()?.board.uid === item.board.uid && this.layout.useMasterDetail
+              this.listSelectedUid === item.board.uid && this.layout.useMasterDetail
                 ? this.palette.primaryContainer
                 : this.palette.surfaceCard
             )
@@ -216,6 +239,28 @@ export struct HistoryView {
     }
   }
 
+  private publishHistoryPaint(item: BoardWithSavedGame): void {
+    const spec = getBoardSpec(item.board.type)
+    const grid = decodeBoardToGrid(
+      this.previewTab === 0 && item.savedGame ? item.savedGame.currentBoard : item.board.initialBoard,
+      item.board.initialBoard,
+      spec.size
+    )
+    const paint = new BoardPaint()
+    paint.grid = grid
+    paint.notes = this.previewTab === 0 && item.savedGame ? decodeNotes(item.savedGame.notes, spec.size) : []
+    paint.cages = isKillerType(item.board.type) ? decodeCages(item.board.killerCages) : []
+    paint.palette = this.palette
+    paint.zoomKey = `history_${item.board.uid}_${spec.size}`
+    publishBoardPaint('history', paint)
+  }
+
+  private refreshHistory(): void {
+    this.prepareHistory()
+    const selected = this.selectedItem()
+    if (selected) this.publishHistoryPaint(selected)
+  }
+
   @Builder
   private buildDetailPane(item: BoardWithSavedGame) {
     Scroll() {
@@ -228,11 +273,12 @@ export struct HistoryView {
         .width('100%')
 
         CeramicBoard({
+          slotId: 'history',
           boardSize: this.layout.useMasterDetail ? 268 : 252,
           gridSize: getBoardSpec(item.board.type).size,
           sectionHeight: getBoardSpec(item.board.type).sectionHeight,
           sectionWidth: getBoardSpec(item.board.type).sectionWidth,
-          renderVersion: this.dataVersion * 100 + this.previewTab * 10 + (item.board.uid % 10),
+          renderVersion: this.dataVersion * 100 + this.previewTab * 10 + (item.board.uid % 10) + this.uiTick,
           selectedRow: -1,
           selectedCol: -1,
           highlightDigit: 0,
@@ -544,7 +590,7 @@ export struct HistoryView {
         if (this.layout.useMasterDetail) {
           Row({ space: this.layout.hingeGapX > 0 ? this.layout.hingeGapX : 18 }) {
             Column() {
-              this.buildListPane(this.filteredItems())
+              this.buildListPane(this.visibleItems)
             }
             .layoutWeight(1)
             .height('100%')
@@ -575,7 +621,7 @@ export struct HistoryView {
           .width('100%')
           .layoutWeight(1)
         } else {
-          this.buildListPane(this.filteredItems())
+          this.buildListPane(this.visibleItems)
         }
       }
       .width('100%')

@@ -231,6 +231,14 @@ export class CloudApiClient {
     throw new CloudApiError(res.status, code, msg, conflictSnap)
   }
 
+  private readJson<T>(body: string): T {
+    try {
+      return JSON.parse(body) as T
+    } catch {
+      throw new CloudApiError(200, 'bad_json', 'Server returned a non-JSON response')
+    }
+  }
+
   async checkHealth(baseUrl: string): Promise<boolean> {
     const body = await this.send(baseUrl, '/health', 'GET', undefined, null, 8000)
     return body.includes('"ok"')
@@ -238,7 +246,7 @@ export class CloudApiClient {
 
   async getOidcStatus(baseUrl: string): Promise<OidcStatusResponse> {
     const body = await this.send(baseUrl, '/api/auth/oidc/status', 'GET', undefined, null, 8000)
-    const parsed = JSON.parse(body) as RawOidcStatus
+    const parsed = this.readJson<Object>(body) as RawOidcStatus
     return {
       enabled: Boolean(parsed.enabled),
       webEnabled: Boolean(parsed.webEnabled)
@@ -254,7 +262,7 @@ export class CloudApiClient {
   ): Promise<string> {
     const payload = JSON.stringify({ mode, appChallenge, deviceName })
     const body = await this.send(baseUrl, '/api/auth/oidc/mobile/start', 'POST', payload, bearerToken)
-    const parsed = JSON.parse(body) as RawOidcStart
+    const parsed = this.readJson<Object>(body) as RawOidcStart
     return parsed.authorizeUrl ?? ''
   }
 
@@ -266,7 +274,7 @@ export class CloudApiClient {
   ): Promise<AuthResponse> {
     const payload = JSON.stringify({ ticket, appVerifier, deviceName })
     const body = await this.send(baseUrl, '/api/auth/oidc/mobile/exchange', 'POST', payload)
-    return parseAuth(JSON.parse(body) as RawAuthBody)
+    return parseAuth(this.readJson<Object>(body) as RawAuthBody)
   }
 
   async oneTapGuest(
@@ -283,7 +291,7 @@ export class CloudApiClient {
       parts.push(`"displayName":${JSON.stringify(displayName.trim())}`)
     }
     const body = await this.send(baseUrl, '/api/v1/auth/one-tap', 'POST', '{' + parts.join(',') + '}')
-    return parseAuth(JSON.parse(body) as RawAuthBody)
+    return parseAuth(this.readJson<Object>(body) as RawAuthBody)
   }
 
   async register(
@@ -302,7 +310,7 @@ export class CloudApiClient {
     if (displayName.trim().length > 0) parts.push(`"displayName":${JSON.stringify(displayName.trim())}`)
     if (email.trim().length > 0) parts.push(`"email":${JSON.stringify(email.trim())}`)
     const body = await this.send(baseUrl, '/api/v1/auth/register', 'POST', '{' + parts.join(',') + '}')
-    return parseAuth(JSON.parse(body) as RawAuthBody)
+    return parseAuth(this.readJson<Object>(body) as RawAuthBody)
   }
 
   async login(
@@ -317,7 +325,7 @@ export class CloudApiClient {
       deviceName
     })
     const body = await this.send(baseUrl, '/api/v1/auth/login', 'POST', payload)
-    return parseAuth(JSON.parse(body) as RawAuthBody)
+    return parseAuth(this.readJson<Object>(body) as RawAuthBody)
   }
 
   async bindCredentials(
@@ -335,13 +343,13 @@ export class CloudApiClient {
     if (displayName.trim().length > 0) parts.push(`"displayName":${JSON.stringify(displayName.trim())}`)
     if (email.trim().length > 0) parts.push(`"email":${JSON.stringify(email.trim())}`)
     const body = await this.send(baseUrl, '/api/v1/auth/bind', 'POST', '{' + parts.join(',') + '}', bearerToken)
-    return parseUser((JSON.parse(body) as RawMeBody).user)
+    return parseUser((this.readJson<Object>(body) as RawMeBody).user)
   }
 
   async refresh(baseUrl: string, refreshToken: string): Promise<AuthResponse> {
     const payload = JSON.stringify({ refreshToken })
     const body = await this.send(baseUrl, '/api/v1/auth/refresh', 'POST', payload)
-    return parseAuth(JSON.parse(body) as RawAuthBody)
+    return parseAuth(this.readJson<Object>(body) as RawAuthBody)
   }
 
   async logout(baseUrl: string, refreshToken: string): Promise<void> {
@@ -351,7 +359,7 @@ export class CloudApiClient {
 
   async getMe(baseUrl: string, bearerToken: string): Promise<CloudUser> {
     const body = await this.send(baseUrl, '/api/v1/me', 'GET', undefined, bearerToken)
-    return parseUser((JSON.parse(body) as RawMeBody).user)
+    return parseUser((this.readJson<Object>(body) as RawMeBody).user)
   }
 
   async updateProfile(
@@ -362,12 +370,12 @@ export class CloudApiClient {
   ): Promise<CloudUser> {
     const payload = JSON.stringify({ displayName: displayName.trim(), avatarSeed })
     const body = await this.send(baseUrl, '/api/v1/me', 'PATCH', payload, bearerToken)
-    return parseUser((JSON.parse(body) as RawMeBody).user)
+    return parseUser((this.readJson<Object>(body) as RawMeBody).user)
   }
 
   async getSnapshot(baseUrl: string, bearerToken: string): Promise<CloudSnapshot> {
     const body = await this.send(baseUrl, '/api/v1/sync/snapshot', 'GET', undefined, bearerToken, 30000)
-    return parseSnapshot(JSON.parse(body) as RawSnapshotBody)
+    return parseSnapshot(this.readJson<Object>(body) as RawSnapshotBody)
   }
 
   async putSnapshot(
@@ -382,7 +390,7 @@ export class CloudApiClient {
     const bodyStr =
       `{"baseRevision":${baseRevision},"schemaVersion":1,"payload":${canonicalPayloadJson},"checksum":${JSON.stringify(checksum)},"deviceName":${JSON.stringify(deviceName)},"force":${force ? 'true' : 'false'}}`
     const body = await this.send(baseUrl, '/api/v1/sync/snapshot', 'PUT', bodyStr, bearerToken, 30000)
-    return parseSnapshot(JSON.parse(body) as RawSnapshotBody)
+    return parseSnapshot(this.readJson<Object>(body) as RawSnapshotBody)
   }
 
   async submitScore(baseUrl: string, bearerToken: string, score: PendingScore): Promise<ScoreSubmitResponse> {
@@ -400,7 +408,7 @@ export class CloudApiClient {
     }
     parts.push(`"statsSummary":${JSON.stringify(score.statsSummary)}`)
     const body = await this.send(baseUrl, '/api/v1/scores', 'POST', '{' + parts.join(',') + '}', bearerToken)
-    const parsed = JSON.parse(body) as RawScoreBody
+    const parsed = this.readJson<Object>(body) as RawScoreBody
     return {
       scoreId: parsed.scoreId ?? '',
       improved: Boolean(parsed.improved)
@@ -420,7 +428,7 @@ export class CloudApiClient {
       undefined,
       bearerToken
     )
-    return this.parseLeaderboard(JSON.parse(body) as RawLeaderboardBody)
+    return this.parseLeaderboard(this.readJson<Object>(body) as RawLeaderboardBody)
   }
 
   async getClassicLeaderboard(
@@ -437,7 +445,7 @@ export class CloudApiClient {
       undefined,
       bearerToken
     )
-    return this.parseLeaderboard(JSON.parse(body) as RawLeaderboardBody)
+    return this.parseLeaderboard(this.readJson<Object>(body) as RawLeaderboardBody)
   }
 
   async getStreakLeaderboard(
@@ -452,7 +460,7 @@ export class CloudApiClient {
       undefined,
       bearerToken
     )
-    return this.parseLeaderboard(JSON.parse(body) as RawLeaderboardBody)
+    return this.parseLeaderboard(this.readJson<Object>(body) as RawLeaderboardBody)
   }
 
   private parseLeaderboard(raw: RawLeaderboardBody): LeaderboardResponse {

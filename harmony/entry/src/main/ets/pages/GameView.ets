@@ -33,6 +33,7 @@ import {
 } from '../i18n/Strings'
 import { triggerHaptic } from '../data/HarmonyPersistence'
 import { ThemePalette } from '../theme/Palette'
+import { BoardPaint, publishBoardPaint, sharedUi } from '../ui/LiveModel'
 
 interface ConfettiParticle {
   x: number
@@ -48,9 +49,10 @@ interface ConfettiParticle {
 @Component
 export struct GameView {
   @Prop lang: ResolvedLang = 'zh'
-  @Prop stateVersion: number = 0
+  @Prop @Watch('onUiTick') stateVersion: number = 0
   @Prop bestTimeSec: number | null = null
   @Prop avgTimeSec: number | null = null
+  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
   gameState!: ActiveGameState
   settings!: AppSettings
   layout!: AdaptiveLayoutPlan
@@ -72,7 +74,7 @@ export struct GameView {
   @State private shimmerProgress: number = 0
   @State private shakeProgress: number = 0
   @State private popProgress: number = 0
-  @State private animTick: number = 0
+  @State @Watch('onUiTick') private animTick: number = 0
   @State private confettiActive: boolean = false
 
   private shimmerCells: CellCoord[] = []
@@ -94,6 +96,46 @@ export struct GameView {
       clearInterval(this.confettiTimerId)
       this.confettiTimerId = -1
     }
+  }
+
+  private syncLive(): void {
+    if (this.uiTick <= 0) return
+    if (sharedUi.game) this.gameState = sharedUi.game
+    this.settings = sharedUi.settings
+    this.layout = sharedUi.layout
+    this.palette = sharedUi.palette
+  }
+
+  private onUiTick(): void {
+    this.syncLive()
+    if (this.gameState) this.publishGamePaint()
+  }
+
+  aboutToAppear(): void {
+    this.onUiTick()
+  }
+
+  private confettiSide(): number {
+    const side = sharedUi.layout.boardSize > 0 ? sharedUi.layout.boardSize : this.layout.boardSize
+    return Math.max(240, side)
+  }
+
+  private publishGamePaint(): void {
+    const gs = this.gameState
+    const paint = new BoardPaint()
+    paint.grid = gs.grid
+    paint.solvedValues = gs.solvedValues
+    paint.notes = gs.notes
+    paint.cages = gs.cages
+    paint.hintTarget = gs.activeAdvancedHint ? gs.activeAdvancedHint.targetCell : null
+    paint.hintHelpCells = gs.activeAdvancedHint ? gs.activeAdvancedHint.helpCells : []
+    paint.shimmerCells = this.shimmerCells
+    paint.shimmerOrigin = this.shimmerOrigin
+    paint.shakeCell = this.shakeCell
+    paint.popCell = this.popCell
+    paint.palette = this.palette
+    paint.zoomKey = `${gs.boardUid}_${gs.size}`
+    publishBoardPaint('game', paint)
   }
 
   private launchConfetti(): void {
@@ -118,8 +160,8 @@ export struct GameView {
     this.confettiTimerId = setInterval(() => {
       frame++
       const c = this.confettiCtx
-      const w = 360
-      const h = 360
+      const w = this.confettiSide()
+      const h = w
       c.clearRect(0, 0, w, h)
       const alpha = Math.max(0, 1 - frame / 90)
       c.globalAlpha = alpha
@@ -286,11 +328,12 @@ export struct GameView {
   private buildBoardStage() {
     Stack({ alignContent: Alignment.Center }) {
       CeramicBoard({
+        slotId: 'game',
         boardSize: this.layout.boardSize,
         gridSize: this.gameState.size,
         sectionHeight: this.gameState.sectionHeight,
         sectionWidth: this.gameState.sectionWidth,
-        renderVersion: this.stateVersion * 1000 + this.animTick,
+        renderVersion: this.stateVersion * 1000 + this.animTick + this.uiTick,
         selectedRow: this.gameState.selectedCell ? this.gameState.selectedCell.row : -1,
         selectedCol: this.gameState.selectedCell ? this.gameState.selectedCell.col : -1,
         highlightDigit: this.gameState.digitFirstNumber,
@@ -359,8 +402,8 @@ export struct GameView {
 
       if (this.confettiActive) {
         Canvas(this.confettiCtx)
-          .width(this.layout.boardSize)
-          .height(this.layout.boardSize)
+          .width(this.confettiSide())
+          .height(this.confettiSide())
           .hitTestBehavior(HitTestMode.None)
       }
     }

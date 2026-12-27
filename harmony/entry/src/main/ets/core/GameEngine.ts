@@ -545,6 +545,8 @@ export function applyDigitToCell(
   )
   pushHistory(next)
 
+  if (!clearing) releaseExhaustedDigit(next, settings)
+
   if (clearing) {
     return {
       state: next,
@@ -838,10 +840,14 @@ export function useRegularHint(prev: ActiveGameState, settings: AppSettings): Ga
   if (prev.paused || prev.won || prev.giveUp || (prev.completed && !prev.canContinue)) return noOp(prev)
   if (prev.solvedValues.length !== prev.size * prev.size) return noOp(prev)
 
-  let target = prev.selectedCell
-  if (!target || prev.grid[target.row][target.col].locked) {
-    // Pick first empty or incorrect editable cell
-    target = null
+  let target: CellCoord | null = prev.selectedCell
+  if (target) {
+    const selected = prev.grid[target.row][target.col]
+    const selectedSol = prev.solvedValues[target.row * prev.size + target.col]
+    // A correct or given cell must not be toggled off by the hint (+30s).
+    if (selected.locked || selected.value === selectedSol) target = null
+  }
+  if (!target) {
     for (let r = 0; r < prev.size && !target; r++) {
       for (let c = 0; c < prev.size; c++) {
         const cell = prev.grid[r][c]
@@ -854,7 +860,7 @@ export function useRegularHint(prev: ActiveGameState, settings: AppSettings): Ga
   }
   if (!target) return noOp(prev)
   const sol = prev.solvedValues[target.row * prev.size + target.col]
-  if (sol <= 0) return noOp(prev)
+  if (sol <= 0 || prev.grid[target.row][target.col].value === sol) return noOp(prev)
 
   const pre = cloneState(prev)
   pre.selectedCell = target
@@ -882,7 +888,18 @@ export function applyActiveAdvancedHint(prev: ActiveGameState, settings: AppSett
   if (hint.kind === AdvancedHintKind.WrongValue) {
     return eraseCellAt(next, hint.targetCell.row, hint.targetCell.col, settings)
   }
+  const solIdx = hint.targetCell.row * next.size + hint.targetCell.col
+  const sol = solIdx >= 0 && solIdx < next.solvedValues.length ? next.solvedValues[solIdx] : 0
+  if (sol > 0 && hint.targetValue !== sol) return noOp(next)
   return applyDigitToCell(next, hint.targetCell.row, hint.targetCell.col, hint.targetValue, false, settings, false)
+}
+
+function releaseExhaustedDigit(state: ActiveGameState, settings: AppSettings): void {
+  const digitFirst = settings.inputMethod === InputMethod.DigitFirst || state.overrideDigitFirst
+  if (!digitFirst || state.digitFirstNumber <= 0) return
+  const counts = remainingDigitCounts(state.grid, state.size)
+  const digit = state.digitFirstNumber
+  if (digit < counts.length && counts[digit] <= 0) state.digitFirstNumber = 0
 }
 
 export function computeNotesForState(prev: ActiveGameState): ActiveGameState {

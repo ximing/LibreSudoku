@@ -163,7 +163,9 @@ export function base64UrlEncode(bytes: Uint8Array): string {
   return out
 }
 
-export function randomBytes(length: number): Uint8Array {
+type RandomBytesFn = (length: number) => Uint8Array
+
+function insecureRandomBytes(length: number): Uint8Array {
   const out = new Uint8Array(length)
   const seed = Date.now()
   for (let i = 0; i < length; i++) {
@@ -173,6 +175,43 @@ export function randomBytes(length: number): Uint8Array {
   }
   return out
 }
+
+let randomBytesImpl: RandomBytesFn = insecureRandomBytes
+
+/**
+ * Harmony entry installs `@kit.CryptoArchitectureKit` CSPRNG at startup.
+ * Node tests keep Web Crypto when `globalThis.crypto` exists.
+ */
+export function setRandomBytesImpl(fn: RandomBytesFn): void {
+  randomBytesImpl = fn
+}
+
+export function randomBytes(length: number): Uint8Array {
+  return randomBytesImpl(length)
+}
+
+interface WebCryptoHost {
+  crypto?: {
+    getRandomValues: (array: Uint8Array) => Uint8Array
+  }
+}
+
+function bindWebCrypto(): void {
+  try {
+    const host = globalThis as WebCryptoHost
+    if (!host.crypto || !host.crypto.getRandomValues) return
+    const cryptoRef = host.crypto
+    randomBytesImpl = (length: number): Uint8Array => {
+      const out = new Uint8Array(length)
+      cryptoRef.getRandomValues(out)
+      return out
+    }
+  } catch {
+    // Ability startup installs the platform CSPRNG when Web Crypto is absent.
+  }
+}
+
+bindWebCrypto()
 
 export function randomHex(byteCount: number): string {
   return bytesToHex(randomBytes(byteCount))

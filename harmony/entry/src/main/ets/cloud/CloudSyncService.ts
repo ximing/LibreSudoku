@@ -2,6 +2,7 @@ import {
   CloudSnapshot,
   CloudUser,
   LeaderboardResponse,
+  PendingScore,
   computeJsonChecksum,
   computePayloadChecksum,
   decodeCloudBackupPayload,
@@ -32,6 +33,7 @@ export class CloudSyncService {
   private api: CloudApiClient
   private deviceName: string
   private refreshInFlight: Promise<string | null> | null = null
+  private syncTail: Promise<void> = Promise.resolve()
 
   constructor(repo: SudokuRepository, api: CloudApiClient, deviceName: string = 'HarmonyOS') {
     this.repo = repo
@@ -258,6 +260,13 @@ export class CloudSyncService {
     if (!pending || !parsed.ticket) {
       throw new Error('No pending OIDC session found')
     }
+    const ageSec = Math.floor(Date.now() / 1000) - pending.startedAt
+    if (ageSec > 600) {
+      await this.repo.updateCloudState((c) => {
+        c.pendingOidc = null
+      })
+      throw new Error('Sign-in ticket expired, please try again')
+    }
     if (pending.baseUrl !== this.baseUrl() || pending.mode !== parsed.mode) {
       await this.repo.updateCloudState((c) => {
         c.pendingOidc = null
@@ -317,20 +326,32 @@ export class CloudSyncService {
     if (!this.isSignedIn()) return 0
     const queue = this.repo.cloudState.pendingScores.slice()
     if (queue.length === 0) return 0
-    const remaining = queue.slice()
+    const original = new Set<PendingScore>(queue)
+    const remaining: PendingScore[] = []
     let flushed = 0
+    let blocked = false
     for (let i = 0; i < queue.length; i++) {
       const score = queue[i]
       try {
         await this.withAuth((token: string) => this.api.submitScore(this.baseUrl(), token, score))
-        remaining.shift()
         flushed++
-      } catch {
+      } catch (err) {
+        const status = err instanceof CloudApiError ? err.status : 0
+        // Drop permanent 4xx (except auth, timeout, conflict, and rate limit). Keep 409 so a conflict is not discarded.
+        const keep = status === 0 || status === 401 || status === 408 || status === 409 || status === 429 || status >= 500
+        if (!keep) continue
+        remaining.push(score)
+        for (let j = i + 1; j < queue.length; j++) remaining.push(queue[j])
+        blocked = true
         break
       }
     }
+    if (!blocked) {
+      // New scores that arrived during the flush are merged below by object identity.
+    }
     await this.repo.updateCloudState((c) => {
-      c.pendingScores = remaining
+      const newcomers = c.pendingScores.filter((score: PendingScore): boolean => !original.has(score))
+      c.pendingScores = remaining.concat(newcomers)
     })
     return flushed
   }
@@ -364,6 +385,21 @@ export class CloudSyncService {
   }
 
   async syncNow(strategy: SyncStrategy = SyncStrategy.AUTO): Promise<SyncOutcome> {
+    let outcome: SyncOutcome = {
+      kind: 'error',
+      revision: this.repo.cloudState.revision,
+      serverSnapshot: null,
+      message: 'Sync failed'
+    }
+    const run = this.syncTail.then(async () => {
+      outcome = await this.syncNowBody(strategy)
+    })
+    this.syncTail = run.then((): void => {}, (): void => {})
+    await run
+    return outcome
+  }
+
+  private async syncNowBody(strategy: SyncStrategy): Promise<SyncOutcome> {
     if (!this.isSignedIn()) {
       return { kind: 'not_signed_in', revision: 0, serverSnapshot: null, message: 'Not signed in' }
     }

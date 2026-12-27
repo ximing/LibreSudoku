@@ -11,6 +11,7 @@ import {
 import { AdaptiveLayoutPlan } from '../core/Viewport'
 import { ResolvedLang, difficultyLabel, formatTimestamp, gameTypeLabel, t } from '../i18n/Strings'
 import { ThemePalette } from '../theme/Palette'
+import { sharedUi } from '../ui/LiveModel'
 
 @Component
 export struct StatisticsView {
@@ -20,6 +21,7 @@ export struct StatisticsView {
   @Prop showStreakTip: boolean = true
   @Prop dataVersion: number = 0
 
+  @StorageProp('uiTick') @Watch('syncLive') uiTick: number = 0
   boards: SudokuBoard[] = []
   savedGames: SavedGame[] = []
   records: RecordEntry[] = []
@@ -36,6 +38,19 @@ export struct StatisticsView {
   @State private filterType: GameType = GameType.Unspecified
   @State private filterDifficulty: GameDifficulty = GameDifficulty.Unspecified
   @State private pendingDeleteUid: number = -1
+
+  private syncLive(): void {
+    if (this.uiTick <= 0) return
+    this.boards = sharedUi.boards
+    this.savedGames = sharedUi.savedGames
+    this.records = sharedUi.records
+    this.layout = sharedUi.layout
+    this.palette = sharedUi.palette
+  }
+
+  aboutToAppear(): void {
+    this.syncLive()
+  }
 
   private stats(): ComputedStats {
     return computeStatistics(this.boards, this.savedGames, this.records, this.filterType, this.filterDifficulty)

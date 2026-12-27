@@ -104,8 +104,16 @@ export function findAdvancedHint(
     }
   }
 
-  // Auto-compute candidate notes if user has none
-  const workingNotes = notes.length > 0 ? notes : computeAllCandidates(grid, type)
+  // Pencil marks are often partial. Naked/Hidden singles must use the full
+  // peer-eliminated candidate set, otherwise a stray note recommends a wrong digit.
+  const noteCount = notes.length
+  const workingNotes = computeAllCandidates(grid, type)
+  const solvedKnown = solvedGrid.length === size * size
+  const agrees = (r: number, c: number, digit: number): boolean => {
+    if (!solvedKnown) return true
+    const sol = solvedGrid[r * size + c]
+    return noteCount >= 0 && (sol === 0 || sol === digit)
+  }
   const cellCands: number[][][] = []
   for (let r = 0; r < size; r++) {
     const rowArr: number[][] = []
@@ -142,7 +150,7 @@ export function findAdvancedHint(
         }
         if (empties.length === 1) {
           for (let d = 1; d <= size; d++) {
-            if (!present.has(d)) {
+            if (!present.has(d) && agrees(empties[0].row, empties[0].col, d)) {
               return {
                 kind: AdvancedHintKind.FullHouse,
                 targetCell: empties[0],
@@ -170,7 +178,7 @@ export function findAdvancedHint(
       }
       if (empties.length === 1) {
         for (let d = 1; d <= size; d++) {
-          if (!present.has(d)) {
+          if (!present.has(d) && agrees(empties[0].row, empties[0].col, d)) {
             return {
               kind: AdvancedHintKind.FullHouse,
               targetCell: empties[0],
@@ -196,7 +204,7 @@ export function findAdvancedHint(
       }
       if (empties.length === 1) {
         for (let d = 1; d <= size; d++) {
-          if (!present.has(d)) {
+          if (!present.has(d) && agrees(empties[0].row, empties[0].col, d)) {
             return {
               kind: AdvancedHintKind.FullHouse,
               targetCell: empties[0],
@@ -215,7 +223,7 @@ export function findAdvancedHint(
   if (settings.nakedSingle) {
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
-        if (grid[r][c].value === 0 && cellCands[r][c].length === 1) {
+        if (grid[r][c].value === 0 && cellCands[r][c].length === 1 && agrees(r, c, cellCands[r][c][0])) {
           const val = cellCands[r][c][0]
           const peers = getPeersOf(r, c, size, spec.sectionHeight, spec.sectionWidth)
           const filledPeers = peers.filter((p: CellCoord): boolean => grid[p.row][p.col].value !== 0)
@@ -248,7 +256,7 @@ export function findAdvancedHint(
           const spots = unitCells.filter((p: CellCoord): boolean =>
             grid[p.row][p.col].value === 0 && cellCands[p.row][p.col].includes(d)
           )
-          if (spots.length === 1) {
+          if (spots.length === 1 && agrees(spots[0].row, spots[0].col, d)) {
             return {
               kind: AdvancedHintKind.HiddenSingle,
               targetCell: spots[0],
@@ -270,7 +278,7 @@ export function findAdvancedHint(
         const spots = unitCells.filter((p: CellCoord): boolean =>
           grid[p.row][p.col].value === 0 && cellCands[p.row][p.col].includes(d)
         )
-        if (spots.length === 1) {
+        if (spots.length === 1 && agrees(spots[0].row, spots[0].col, d)) {
           return {
             kind: AdvancedHintKind.HiddenSingle,
             targetCell: spots[0],
@@ -290,7 +298,7 @@ export function findAdvancedHint(
         const spots = unitCells.filter((p: CellCoord): boolean =>
           grid[p.row][p.col].value === 0 && cellCands[p.row][p.col].includes(d)
         )
-        if (spots.length === 1) {
+        if (spots.length === 1 && agrees(spots[0].row, spots[0].col, d)) {
           return {
             kind: AdvancedHintKind.HiddenSingle,
             targetCell: spots[0],
