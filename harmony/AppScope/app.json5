@@ -1,0 +1,11 @@
+{
+  "app": {
+    "bundleName": "plus.aimo.libresudoku",
+    "vendor": "Aimo",
+    "versionCode": 22,
+    "versionName": "2.0.2",
+    "icon": "$media:app_launcher",
+    "label": "$string:app_name",
+    "configuration": "$profile:configuration"
+  }
+}

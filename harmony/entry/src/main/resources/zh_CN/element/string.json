@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "LibreSudoku 鸿蒙主模块"
+    },
+    {
+      "name": "entry_ability_desc",
+      "value": "LibreSudoku 主界面"
+    }
+  ]
+}

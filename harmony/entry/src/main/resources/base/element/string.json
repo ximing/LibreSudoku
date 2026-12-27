@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "LibreSudoku HarmonyOS entry module"
+    },
+    {
+      "name": "entry_ability_desc",
+      "value": "LibreSudoku main ability"
+    }
+  ]
+}

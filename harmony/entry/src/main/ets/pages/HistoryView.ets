@@ -1,0 +1,596 @@
+import { BoardPreview } from '../components/BoardPreview'
+import { CeramicBoard } from '../components/CeramicBoard'
+import {
+  EMPTY_SEPARATORS,
+  decodeBoardToGrid,
+  decodeBoardValues,
+  decodeCages,
+  decodeNotes,
+  encodeBoardValues
+} from '../core/Codec'
+import { boardStringProgressRatio, formatDurationSec } from '../core/GameEngine'
+import {
+  ALL_FILTER_DIFFICULTIES,
+  BoardWithSavedGame,
+  GameDifficulty,
+  GameType,
+  PLAYABLE_GAME_TYPES,
+  getBoardSpec,
+  isKillerType
+} from '../core/Types'
+import { AdaptiveLayoutPlan } from '../core/Viewport'
+import { ResolvedLang, difficultyLabel, formatTimestamp, gameTypeLabel, t } from '../i18n/Strings'
+import { ThemePalette } from '../theme/Palette'
+
+type SortField = 'lastPlayed' | 'startedAt' | 'timer' | 'uid'
+type StateFilter = 'all' | 'completed' | 'inProgress'
+
+@Component
+export struct HistoryView {
+  @Prop lang: ResolvedLang = 'zh'
+  @Prop dateFormat: string = ''
+  @Prop initialSelectedUid: number = -1
+  @Prop dataVersion: number = 0
+
+  items: BoardWithSavedGame[] = []
+  layout!: AdaptiveLayoutPlan
+  palette!: ThemePalette
+
+  onBack: () => void = () => {}
+  onContinueGame: (uid: number) => void = () => {}
+  onDeleteGame: (uid: number) => void = () => {}
+  onCopyString: (text: string) => void = () => {}
+
+  @State private selectedUid: number = -1
+  @State private showFilterSheet: boolean = false
+  @State private sortAsc: boolean = false
+  @State private sortField: SortField = 'lastPlayed'
+  @State private stateFilter: StateFilter = 'all'
+  @State private selectedDiffs: GameDifficulty[] = []
+  @State private selectedTypes: GameType[] = []
+
+  // Detail pane state
+  @State private previewTab: number = 0 // 0=Current, 1=Initial
+  @State private showExportSheet: boolean = false
+  @State private exportInitial: boolean = false
+  @State private exportEmptyChar: string = '.'
+
+  aboutToAppear(): void {
+    if (this.initialSelectedUid > 0) {
+      this.selectedUid = this.initialSelectedUid
+    }
+  }
+
+  private filteredItems(): BoardWithSavedGame[] {
+    const out = this.items.filter((item: BoardWithSavedGame): boolean => {
+      const sg = item.savedGame
+      if (!sg) return false
+      if (this.stateFilter === 'completed' && !(sg.completed && !sg.canContinue)) return false
+      if (this.stateFilter === 'inProgress' && !sg.canContinue) return false
+      if (this.selectedDiffs.length > 0 && !this.selectedDiffs.includes(item.board.difficulty)) return false
+      if (this.selectedTypes.length > 0 && !this.selectedTypes.includes(item.board.type)) return false
+      return true
+    })
+
+    out.sort((a: BoardWithSavedGame, b: BoardWithSavedGame): number => {
+      const sa = a.savedGame!
+      const sb = b.savedGame!
+      let cmp = 0
+      if (this.sortField === 'lastPlayed') {
+        cmp = (sa.lastPlayed ?? 0) - (sb.lastPlayed ?? 0)
+      } else if (this.sortField === 'startedAt') {
+        cmp = (sa.startedAt ?? 0) - (sb.startedAt ?? 0)
+      } else if (this.sortField === 'timer') {
+        cmp = sa.timerSec - sb.timerSec
+      } else {
+        cmp = a.board.uid - b.board.uid
+      }
+      return this.sortAsc ? cmp : -cmp
+    })
+    return out
+  }
+
+  private selectedItem(): BoardWithSavedGame | null {
+    const list = this.filteredItems()
+    if (this.selectedUid > 0) {
+      const hit = list.find((i: BoardWithSavedGame): boolean => i.board.uid === this.selectedUid)
+      if (hit) return hit
+    }
+    if (this.layout.useMasterDetail && list.length > 0) {
+      return list[0]
+    }
+    return null
+  }
+
+  private statusLabel(item: BoardWithSavedGame): string {
+    const sg = item.savedGame
+    if (!sg) return t('未开始', 'Not started', this.lang)
+    if (sg.giveUp) return sg.mistakes >= 3 ? t('已达错误上限', 'Mistake limit reached', this.lang) : t('已放弃', 'Gave up', this.lang)
+    if (sg.completed && !sg.canContinue) return t('已完成', 'Completed', this.lang)
+    return t('可继续', 'In progress', this.lang)
+  }
+
+  private exportStringFor(item: BoardWithSavedGame): string {
+    const raw = this.exportInitial ? item.board.initialBoard : (item.savedGame ? item.savedGame.currentBoard : item.board.initialBoard)
+    const size = Math.round(Math.sqrt(raw.length))
+    const vals = decodeBoardValues(raw, size)
+    return encodeBoardValues(vals, this.exportEmptyChar, true)
+  }
+
+  private toggleDiff(d: GameDifficulty): void {
+    if (this.selectedDiffs.includes(d)) {
+      this.selectedDiffs = this.selectedDiffs.filter((x: GameDifficulty): boolean => x !== d)
+    } else {
+      this.selectedDiffs = this.selectedDiffs.concat([d])
+    }
+  }
+
+  private toggleType(gt: GameType): void {
+    if (this.selectedTypes.includes(gt)) {
+      this.selectedTypes = this.selectedTypes.filter((x: GameType): boolean => x !== gt)
+    } else {
+      this.selectedTypes = this.selectedTypes.concat([gt])
+    }
+  }
+
+  @Builder
+  private buildListPane(list: BoardWithSavedGame[]) {
+    if (list.length === 0) {
+      Column({ space: 10 }) {
+        Text('🕘').fontSize(36)
+        Text(t('暂无符合条件的对局记录', 'No matching game history', this.lang))
+          .fontSize(15)
+          .fontColor(this.palette.onSurfaceMuted)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .justifyContent(FlexAlign.Center)
+    } else {
+      List({ space: 10 }) {
+        ForEach(list, (item: BoardWithSavedGame) => {
+          ListItem() {
+            Row({ space: 12 }) {
+              BoardPreview({
+                boardString: item.savedGame ? item.savedGame.currentBoard : item.board.initialBoard,
+                initialString: item.board.initialBoard,
+                gameType: item.board.type,
+                previewSize: 66,
+                themeKey: `${this.palette.primary}_${this.palette.isDark}_${this.dataVersion}`,
+                palette: this.palette
+              })
+              Column({ space: 4 }) {
+                Row({ space: 6 }) {
+                  Text(`${gameTypeLabel(item.board.type, this.lang)} · ${difficultyLabel(item.board.difficulty, this.lang)}`)
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(this.palette.onSurface)
+                    .layoutWeight(1)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text(`#${item.board.uid}`)
+                    .fontSize(11)
+                    .fontColor(this.palette.onSurfaceMuted)
+                }
+                .width('100%')
+
+                Row({ space: 8 }) {
+                  Text(`⏱ ${formatDurationSec(item.savedGame ? item.savedGame.timerSec : 0)}`)
+                    .fontSize(12)
+                    .fontColor(this.palette.onSurfaceMuted)
+                    .fontFeature('"tnum" 1')
+                  Text(this.statusLabel(item))
+                    .fontSize(11)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(item.savedGame?.canContinue ? this.palette.onPrimaryContainer : this.palette.onSurfaceMuted)
+                    .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+                    .backgroundColor(item.savedGame?.canContinue ? this.palette.primaryContainer : this.palette.surfaceLow)
+                    .borderRadius(999)
+                }
+
+                Text(formatTimestamp(item.savedGame?.startedAt ?? item.savedGame?.lastPlayed ?? null, this.dateFormat, this.lang))
+                  .fontSize(11)
+                  .fontColor(this.palette.onSurfaceMuted)
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+            }
+            .width('100%')
+            .padding(12)
+            .backgroundColor(
+              this.selectedItem()?.board.uid === item.board.uid && this.layout.useMasterDetail
+                ? this.palette.primaryContainer
+                : this.palette.surfaceCard
+            )
+            .borderRadius(14)
+            .border({ width: 1, color: this.palette.outlineSoft })
+            .onClick(() => {
+              this.selectedUid = item.board.uid
+              this.previewTab = 0
+            })
+          }
+        }, (item: BoardWithSavedGame) => `hist_${item.board.uid}_${item.savedGame?.timerSec ?? 0}`)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .edgeEffect(EdgeEffect.Spring)
+    }
+  }
+
+  @Builder
+  private buildDetailPane(item: BoardWithSavedGame) {
+    Scroll() {
+      Column({ space: 14 }) {
+        // Current vs Initial tabs
+        Row({ space: 8 }) {
+          this.tabChip(t('当前局面', 'Current', this.lang), this.previewTab === 0, () => { this.previewTab = 0 })
+          this.tabChip(t('初始题目', 'Initial', this.lang), this.previewTab === 1, () => { this.previewTab = 1 })
+        }
+        .width('100%')
+
+        CeramicBoard({
+          boardSize: this.layout.useMasterDetail ? 268 : 252,
+          gridSize: getBoardSpec(item.board.type).size,
+          sectionHeight: getBoardSpec(item.board.type).sectionHeight,
+          sectionWidth: getBoardSpec(item.board.type).sectionWidth,
+          renderVersion: this.dataVersion * 100 + this.previewTab * 10 + (item.board.uid % 10),
+          selectedRow: -1,
+          selectedCol: -1,
+          highlightDigit: 0,
+          positionLines: false,
+          crossHighlight: false,
+          highlightIdentical: false,
+          showNotes: this.previewTab === 0,
+          paused: false,
+          showSolution: false,
+          zoomable: false,
+          grid: decodeBoardToGrid(
+            this.previewTab === 0 && item.savedGame ? item.savedGame.currentBoard : item.board.initialBoard,
+            item.board.initialBoard,
+            getBoardSpec(item.board.type).size
+          ),
+          solvedValues: [],
+          notes: this.previewTab === 0 && item.savedGame
+            ? decodeNotes(item.savedGame.notes, getBoardSpec(item.board.type).size)
+            : [],
+          cages: isKillerType(item.board.type) ? decodeCages(item.board.killerCages) : [],
+          palette: this.palette
+        })
+
+        Column({ space: 8 }) {
+          this.infoLine(t('棋盘与难度', 'Mode', this.lang), `${gameTypeLabel(item.board.type, this.lang)} · ${difficultyLabel(item.board.difficulty, this.lang)}`)
+          this.infoLine(t('状态', 'Status', this.lang), this.statusLabel(item))
+          this.infoLine(t('用时', 'Time', this.lang), formatDurationSec(item.savedGame ? item.savedGame.timerSec : 0))
+          this.infoLine(
+            t('进度', 'Progress', this.lang),
+            `${Math.round(boardStringProgressRatio(item.savedGame ? item.savedGame.currentBoard : item.board.initialBoard) * 100)}%`
+          )
+          this.infoLine(t('开始时间', 'Started', this.lang), formatTimestamp(item.savedGame?.startedAt ?? null, this.dateFormat, this.lang))
+        }
+        .width('100%')
+        .padding(14)
+        .backgroundColor(this.palette.surfaceCard)
+        .borderRadius(14)
+        .border({ width: 1, color: this.palette.outlineSoft })
+
+        if (item.savedGame?.canContinue) {
+          Button(t('继续对局', 'Continue Game', this.lang))
+            .width('100%')
+            .height(46)
+            .fontColor(this.palette.onPrimary)
+            .backgroundColor(this.palette.primary)
+            .borderRadius(12)
+            .onClick(() => { this.onContinueGame(item.board.uid) })
+        }
+
+        Row({ space: 10 }) {
+          Button(t('导出字符串', 'Export String', this.lang))
+            .layoutWeight(1)
+            .height(42)
+            .fontColor(this.palette.onSurface)
+            .backgroundColor(this.palette.surfaceCard)
+            .borderRadius(12)
+            .border({ width: 1, color: this.palette.outlineSoft })
+            .onClick(() => { this.showExportSheet = true })
+
+          Button(t('删除记录', 'Delete', this.lang))
+            .layoutWeight(1)
+            .height(42)
+            .fontColor(this.palette.error)
+            .backgroundColor(this.palette.errorContainer)
+            .borderRadius(12)
+            .onClick(() => {
+              const delUid = item.board.uid
+              this.selectedUid = -1
+              this.onDeleteGame(delUid)
+            })
+        }
+        .width('100%')
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Center)
+      .padding({ bottom: 20 })
+    }
+    .width('100%')
+    .height('100%')
+    .scrollBar(BarState.Off)
+  }
+
+  @Builder
+  private tabChip(label: string, active: boolean, onTap: () => void) {
+    Text(label)
+      .layoutWeight(1)
+      .height(36)
+      .textAlign(TextAlign.Center)
+      .fontSize(13)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(active ? this.palette.onPrimary : this.palette.onSurface)
+      .backgroundColor(active ? this.palette.primary : this.palette.surfaceLow)
+      .borderRadius(10)
+      .onClick(onTap)
+  }
+
+  @Builder
+  private infoLine(label: string, value: string) {
+    Row() {
+      Text(label).fontSize(13).fontColor(this.palette.onSurfaceMuted)
+      Blank()
+      Text(value).fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.palette.onSurface)
+    }
+    .width('100%')
+  }
+
+  @Builder
+  private buildFilterOverlay() {
+    Stack({ alignContent: Alignment.Bottom }) {
+      Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.showFilterSheet = false })
+      Scroll() {
+        Column({ space: 12 }) {
+          Row() {
+            Text(t('筛选与排序', 'Filter & Sort', this.lang))
+              .fontSize(17)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.palette.onSurface)
+            Blank()
+            Text(t('重置', 'Reset', this.lang))
+              .fontSize(13)
+              .fontColor(this.palette.primary)
+              .onClick(() => {
+                this.sortAsc = false
+                this.sortField = 'lastPlayed'
+                this.stateFilter = 'all'
+                this.selectedDiffs = []
+                this.selectedTypes = []
+              })
+          }
+          .width('100%')
+
+          Row({ space: 8 }) {
+            this.tabChip(t('降序', 'Desc', this.lang), !this.sortAsc, () => { this.sortAsc = false })
+            this.tabChip(t('升序', 'Asc', this.lang), this.sortAsc, () => { this.sortAsc = true })
+          }
+          .width('100%')
+
+          Row({ space: 6 }) {
+            this.tabChip(t('最近玩过', 'Played', this.lang), this.sortField === 'lastPlayed', () => { this.sortField = 'lastPlayed' })
+            this.tabChip(t('开始时间', 'Started', this.lang), this.sortField === 'startedAt', () => { this.sortField = 'startedAt' })
+            this.tabChip(t('用时', 'Timer', this.lang), this.sortField === 'timer', () => { this.sortField = 'timer' })
+            this.tabChip('ID', this.sortField === 'uid', () => { this.sortField = 'uid' })
+          }
+          .width('100%')
+
+          Row({ space: 6 }) {
+            this.tabChip(t('全部', 'All', this.lang), this.stateFilter === 'all', () => { this.stateFilter = 'all' })
+            this.tabChip(t('进行中', 'In Progress', this.lang), this.stateFilter === 'inProgress', () => { this.stateFilter = 'inProgress' })
+            this.tabChip(t('已完成', 'Completed', this.lang), this.stateFilter === 'completed', () => { this.stateFilter = 'completed' })
+          }
+          .width('100%')
+
+          Text(t('难度', 'Difficulty', this.lang)).fontSize(12).fontColor(this.palette.onSurfaceMuted).width('100%')
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach(ALL_FILTER_DIFFICULTIES, (d: GameDifficulty) => {
+              Text(difficultyLabel(d, this.lang))
+                .fontSize(12)
+                .fontColor(this.selectedDiffs.includes(d) ? this.palette.onPrimary : this.palette.onSurface)
+                .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                .margin({ right: 6, bottom: 6 })
+                .backgroundColor(this.selectedDiffs.includes(d) ? this.palette.primary : this.palette.surfaceLow)
+                .borderRadius(999)
+                .onClick(() => { this.toggleDiff(d) })
+            }, (d: GameDifficulty) => `fd_${d}`)
+          }
+          .width('100%')
+
+          Text(t('棋盘类型', 'Board Type', this.lang)).fontSize(12).fontColor(this.palette.onSurfaceMuted).width('100%')
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach(PLAYABLE_GAME_TYPES, (gt: GameType) => {
+              Text(gameTypeLabel(gt, this.lang))
+                .fontSize(12)
+                .fontColor(this.selectedTypes.includes(gt) ? this.palette.onPrimary : this.palette.onSurface)
+                .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                .margin({ right: 6, bottom: 6 })
+                .backgroundColor(this.selectedTypes.includes(gt) ? this.palette.primary : this.palette.surfaceLow)
+                .borderRadius(999)
+                .onClick(() => { this.toggleType(gt) })
+            }, (gt: GameType) => `ft_${gt}`)
+          }
+          .width('100%')
+
+          Button(t('应用筛选', 'Apply', this.lang))
+            .width('100%')
+            .height(42)
+            .fontColor(this.palette.onPrimary)
+            .backgroundColor(this.palette.primary)
+            .borderRadius(12)
+            .onClick(() => { this.showFilterSheet = false })
+        }
+        .width('100%')
+        .padding(20)
+      }
+      .width('100%')
+      .constraintSize({ maxWidth: 540, maxHeight: '75%' })
+      .backgroundColor(this.palette.surfaceCard)
+      .borderRadius({ topLeft: 20, topRight: 20 })
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  private buildExportOverlay(item: BoardWithSavedGame) {
+    Stack({ alignContent: Alignment.Bottom }) {
+      Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.showExportSheet = false })
+      Column({ space: 12 }) {
+        Text(t('导出棋盘字符串', 'Export Board String', this.lang))
+          .fontSize(17)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.palette.onSurface)
+          .width('100%')
+
+        Row({ space: 8 }) {
+          this.tabChip(t('当前局面', 'Current', this.lang), !this.exportInitial, () => { this.exportInitial = false })
+          this.tabChip(t('初始题目', 'Initial', this.lang), this.exportInitial, () => { this.exportInitial = true })
+        }
+        .width('100%')
+
+        Row({ space: 8 }) {
+          Text(t('空格占位符', 'Empty char', this.lang)).fontSize(13).fontColor(this.palette.onSurfaceMuted)
+          Blank()
+          ForEach(EMPTY_SEPARATORS, (ch: string) => {
+            Text(ch)
+              .width(34)
+              .height(32)
+              .textAlign(TextAlign.Center)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.exportEmptyChar === ch ? this.palette.onPrimary : this.palette.onSurface)
+              .backgroundColor(this.exportEmptyChar === ch ? this.palette.primary : this.palette.surfaceLow)
+              .borderRadius(8)
+              .onClick(() => { this.exportEmptyChar = ch })
+          }, (ch: string) => `sep_${ch}`)
+        }
+        .width('100%')
+
+        Text(this.exportStringFor(item))
+          .width('100%')
+          .padding(12)
+          .fontSize(12)
+          .fontColor(this.palette.onSurface)
+          .backgroundColor(this.palette.surfaceLow)
+          .borderRadius(10)
+
+        Button(t('复制到剪贴板', 'Copy to Clipboard', this.lang))
+          .width('100%')
+          .height(44)
+          .fontColor(this.palette.onPrimary)
+          .backgroundColor(this.palette.primary)
+          .borderRadius(12)
+          .onClick(() => {
+            this.onCopyString(this.exportStringFor(item))
+            this.showExportSheet = false
+          })
+      }
+      .width('100%')
+      .constraintSize({ maxWidth: 540 })
+      .padding(20)
+      .backgroundColor(this.palette.surfaceCard)
+      .borderRadius({ topLeft: 20, topRight: 20 })
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  build() {
+    Stack() {
+      Column({ space: 10 }) {
+        // Top header
+        Row({ space: 10 }) {
+          Button('←')
+            .width(38)
+            .height(38)
+            .fontSize(18)
+            .fontColor(this.palette.onSurface)
+            .backgroundColor(this.palette.surfaceCard)
+            .borderRadius(19)
+            .onClick(() => {
+              if (!this.layout.useMasterDetail && this.selectedUid > 0) {
+                this.selectedUid = -1
+              } else {
+                this.onBack()
+              }
+            })
+
+          Text(
+            !this.layout.useMasterDetail && this.selectedUid > 0
+              ? t('对局详情', 'Saved Game', this.lang)
+              : t('对局历史', 'Games History', this.lang)
+          )
+            .fontSize(18)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.palette.onSurface)
+            .layoutWeight(1)
+
+          if (this.layout.useMasterDetail || this.selectedUid <= 0) {
+            Button(t('筛选', 'Filter', this.lang))
+              .height(36)
+              .fontSize(13)
+              .fontColor(this.palette.onPrimaryContainer)
+              .backgroundColor(this.palette.primaryContainer)
+              .borderRadius(999)
+              .padding({ left: 14, right: 14 })
+              .onClick(() => { this.showFilterSheet = true })
+          }
+        }
+        .width('100%')
+
+        if (this.layout.useMasterDetail) {
+          Row({ space: this.layout.hingeGapX > 0 ? this.layout.hingeGapX : 18 }) {
+            Column() {
+              this.buildListPane(this.filteredItems())
+            }
+            .layoutWeight(1)
+            .height('100%')
+
+            Column() {
+              if (this.selectedItem()) {
+                this.buildDetailPane(this.selectedItem()!)
+              } else {
+                Column() {
+                  Text(t('选择一局查看详情', 'Select a game to inspect', this.lang))
+                    .fontSize(14)
+                    .fontColor(this.palette.onSurfaceMuted)
+                }
+                .width('100%')
+                .height('100%')
+                .justifyContent(FlexAlign.Center)
+              }
+            }
+            .layoutWeight(1)
+            .height('100%')
+          }
+          .width('100%')
+          .layoutWeight(1)
+        } else if (this.selectedUid > 0 && this.selectedItem()) {
+          Column() {
+            this.buildDetailPane(this.selectedItem()!)
+          }
+          .width('100%')
+          .layoutWeight(1)
+        } else {
+          this.buildListPane(this.filteredItems())
+        }
+      }
+      .width('100%')
+      .height('100%')
+      .constraintSize({ maxWidth: this.layout.contentMaxWidth })
+      .padding({ left: this.layout.pagePaddingH, right: this.layout.pagePaddingH, top: 6, bottom: 12 })
+
+      if (this.showFilterSheet) {
+        this.buildFilterOverlay()
+      }
+      if (this.showExportSheet && this.selectedItem()) {
+        this.buildExportOverlay(this.selectedItem()!)
+      }
+    }
+    .width('100%')
+    .height('100%')
+  }
+}

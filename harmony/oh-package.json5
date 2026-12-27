@@ -1,0 +1,7 @@
+{
+  "modelVersion": "6.0.2",
+  "name": "libresudoku",
+  "version": "2.0.2",
+  "description": "LibreSudoku for HarmonyOS",
+  "dependencies": {}
+}
