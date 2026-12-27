@@ -1,14 +1,11 @@
+import { HUD_HEIGHT, MODE_HEIGHT, KEY_ROW_GAP, TOOL_GAP } from '../core/Viewport'
 import { digitToChar } from '../core/Codec'
-import { formatDurationSec, remainingDigitCounts } from '../core/GameEngine'
-import { GameDifficulty, MISTAKE_LIMIT_COUNT, difficultyStars } from '../core/Types'
+import { formatDurationSec } from '../core/GameEngine'
+import { GameDifficulty, MISTAKE_LIMIT_COUNT } from '../core/Types'
 import { ResolvedLang, difficultyLabel, t } from '../i18n/Strings'
 import { ThemePalette } from '../theme/Palette'
 import { sharedUi } from '../ui/LiveModel'
 
-/**
- * Game Status HUD: difficulty stars pill, 3-heart life indicator (when mistake limit is enabled),
- * tabular timer pill, and sleek completion progress bar.
- */
 @Component
 export struct GameStatusHud {
   @Prop difficulty: GameDifficulty = GameDifficulty.Moderate
@@ -19,8 +16,7 @@ export struct GameStatusHud {
   @Prop progressRatio: number = 0
   @Prop compact: boolean = false
   @Prop lang: ResolvedLang = 'zh'
-  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
-  palette!: ThemePalette
+  @Prop palette: ThemePalette = sharedUi.palette
 
   @State private lostHeartIdx: number = -1
   @State private heartShakeX: number = 0
@@ -30,12 +26,6 @@ export struct GameStatusHud {
 
   aboutToAppear(): void {
     this.prevMistakes = this.mistakes
-    this.onUiTick()
-  }
-
-  private onUiTick(): void {
-    if (this.uiTick <= 0) return
-    this.palette = sharedUi.palette
   }
 
   aboutToDisappear(): void {
@@ -69,149 +59,73 @@ export struct GameStatusHud {
     this.prevMistakes = this.mistakes
   }
 
-  private starString(): string {
-    const count = difficultyStars(this.difficulty)
-    if (count <= 0) return ''
-    let s = ''
-    for (let i = 0; i < count; i++) s += '★'
-    return s
-  }
-
   build() {
-    Column({ space: this.compact ? 6 : 8 }) {
-      Row() {
-        // Difficulty pill
-        Row({ space: 5 }) {
-          Text(difficultyLabel(this.difficulty, this.lang))
-            .fontSize(this.compact ? 12 : 13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(this.palette.onPrimaryContainer)
-          if (this.starString().length > 0) {
-            Text(this.starString())
-              .fontSize(11)
-              .fontColor(this.palette.primary)
-          }
-        }
-        .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-        .backgroundColor(this.palette.primaryContainer)
-        .borderRadius(999)
-
-        Blank()
-
-        // 3-Heart mistake limit indicator
+    Column({ space: 4 }) {
+      Row({ space: 8 }) {
+        Text(difficultyLabel(this.difficulty, this.lang))
+          .fontSize(15).minFontSize(11).maxFontSize(15).maxLines(1)
+          .fontWeight(FontWeight.Medium).fontColor(this.palette.onSurface).layoutWeight(1)
         if (this.showMistakesLimit) {
-          Row({ space: 4 }) {
+          Row({ space: 3 }) {
             ForEach([0, 1, 2], (idx: number) => {
-              Text(idx < (MISTAKE_LIMIT_COUNT - this.mistakes) ? '♥' : '♡')
-                .fontSize(this.compact ? 15 : 17)
-                .fontColor(
-                  idx < (MISTAKE_LIMIT_COUNT - this.mistakes)
-                    ? this.palette.error
-                    : this.palette.outline
-                )
+              SymbolGlyph(idx < MISTAKE_LIMIT_COUNT - this.mistakes ? $r('sys.symbol.heart_fill') : $r('sys.symbol.heart'))
+                .fontSize(this.compact ? 14 : 17)
+                .fontColor([idx < MISTAKE_LIMIT_COUNT - this.mistakes ? this.palette.error : this.palette.outline])
                 .translate({ x: this.lostHeartIdx === idx ? this.heartShakeX : 0 })
                 .scale({
                   x: this.lostHeartIdx === idx ? this.heartPulse : 1.0,
                   y: this.lostHeartIdx === idx ? this.heartPulse : 1.0
                 })
-            }, (idx: number) => `heart_${idx}`)
+            }, (idx: number) => String(idx))
           }
-          .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-          .backgroundColor(this.palette.surfaceLow)
-          .borderRadius(999)
-          .margin({ right: 8 })
+          .accessibilityGroup(true)
+          .accessibilityText(t(`已错 ${this.mistakes} 次，上限 3 次`, `${this.mistakes} of 3 mistakes`, this.lang))
         }
-
-        // Timer pill
         if (this.showTimer) {
-          Row({ space: 4 }) {
-            Text('⏱')
-              .fontSize(12)
+          Row({ space: 5 }) {
+            SymbolGlyph($r('sys.symbol.timer')).fontSize(16).fontColor([this.palette.onSurfaceMuted])
             Text(formatDurationSec(this.timerSec))
-              .fontSize(this.compact ? 13 : 14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(this.palette.onSurface)
-              .fontFeature('"tnum" 1')
+              .fontSize(this.compact ? 14 : 16).maxFontScale(1.1).fontWeight(FontWeight.Medium)
+              .fontColor(this.palette.onSurface).fontFeature('"tnum" 1')
           }
-          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-          .backgroundColor(this.palette.surfaceCard)
-          .borderRadius(999)
-          .border({ width: 1, color: this.palette.outlineSoft })
         }
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
-
-      // 5vp progress bar
-      Stack({ alignContent: Alignment.Start }) {
-        Row()
-          .width('100%')
-          .height(5)
-          .backgroundColor(this.palette.surfaceHigh)
-          .borderRadius(999)
-        Row()
-          .width(`${Math.round(Math.max(0, Math.min(1, this.progressRatio)) * 100)}%`)
-          .height(5)
-          .backgroundColor(this.palette.primary)
-          .borderRadius(999)
-      }
-      .width('100%')
-      .height(5)
+      }.width('100%').height(28).alignItems(VerticalAlign.Center)
+      Progress({ value: this.progressRatio * 100, total: 100, type: ProgressType.Linear })
+        .color(this.palette.primary).backgroundColor(this.palette.surfaceHigh).width('100%').height(4)
     }
-    .width('100%')
+    .width('100%').height(HUD_HEIGHT)
   }
 }
 
-/**
- * Fixed-height mode status slot so toggling Draft or Erase never shifts the board.
- */
 @Component
 export struct GameModeStatusSlot {
   @Prop notesMode: boolean = false
   @Prop eraseMode: boolean = false
+  @Prop digitFirst: boolean = false
+  @Prop activeDigit: number = 0
   @Prop lang: ResolvedLang = 'zh'
-  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
-  palette!: ThemePalette
+  @Prop palette: ThemePalette = sharedUi.palette
 
-  aboutToAppear(): void {
-    this.onUiTick()
-  }
-
-  private onUiTick(): void {
-    if (this.uiTick <= 0) return
-    this.palette = sharedUi.palette
+  private status(): string {
+    if (this.eraseMode) return t('连续擦除 · 轻触格子清除', 'Erase mode · Tap cells to clear', this.lang)
+    if (this.notesMode) return t('草稿模式 · 长按草稿查看更多', 'Notes · Hold Notes for options', this.lang)
+    if (this.activeDigit > 0) {
+      const d = digitToChar(this.activeDigit, true)
+      return t(`轻触空格填入 ${d}`, `Tap an empty cell to place ${d}`, this.lang)
+    }
+    return this.digitFirst ? t('先选数字，再点空格', 'Pick a number, then tap a cell', this.lang) :
+      t('先点空格，再选数字', 'Tap a cell, then pick a number', this.lang)
   }
 
   build() {
-    Row() {
-      if (this.eraseMode) {
-        Text(t('橡皮擦模式 · 点击格子清除', 'Erase mode · Tap cells to clear', this.lang))
-          .fontSize(12)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.palette.onErrorContainer)
-          .padding({ left: 12, right: 12, top: 4, bottom: 4 })
-          .backgroundColor(this.palette.errorContainer)
-          .borderRadius(999)
-      } else if (this.notesMode) {
-        Text(t('草稿模式 · 输入候选数（长按菜单）', 'Draft mode · Enter notes (long-press menu)', this.lang))
-          .fontSize(12)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.palette.onSecondaryContainer)
-          .padding({ left: 12, right: 12, top: 4, bottom: 4 })
-          .backgroundColor(this.palette.secondaryContainer)
-          .borderRadius(999)
-      }
-    }
-    .width('100%')
-    .height(28)
-    .justifyContent(FlexAlign.Center)
-    .alignItems(VerticalAlign.Center)
+    Text(this.status())
+      .fontSize(13).minFontSize(10).maxFontSize(13).maxLines(1)
+      .fontColor(this.eraseMode ? this.palette.error :
+        (this.notesMode || this.activeDigit > 0 ? this.palette.primary : this.palette.onSurfaceMuted))
+      .width('100%').height(MODE_HEIGHT).textAlign(TextAlign.Center)
   }
 }
 
-/**
- * Sculpted 3D Tactile Number Keyboard + Game Action Toolbar.
- */
 @Component
 export struct GameBottomControls {
   @Prop gridSize: number = 9
@@ -228,9 +142,9 @@ export struct GameBottomControls {
   @Prop canUndo: boolean = false
   @Prop canRedo: boolean = false
   @Prop lang: ResolvedLang = 'zh'
-  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
-  remainingCounts: number[] = []
-  palette!: ThemePalette
+  @Prop panelWidth: number = 320
+  @Prop remainingCounts: number[] = []
+  @Prop palette: ThemePalette = sharedUi.palette
 
   onDigitTap: (digit: number) => void = () => {}
   onDigitLongPress: (digit: number) => void = () => {}
@@ -242,17 +156,6 @@ export struct GameBottomControls {
   onErase: () => void = () => {}
   onEraseLongPress: () => void = () => {}
   onSmartHint: () => void = () => {}
-
-  aboutToAppear(): void {
-    this.onUiTick()
-  }
-
-  private onUiTick(): void {
-    if (this.uiTick <= 0) return
-    this.palette = sharedUi.palette
-    const game = sharedUi.game
-    if (game) this.remainingCounts = remainingDigitCounts(game.grid, game.size)
-  }
 
   private digitList(): number[] {
     const out: number[] = []
@@ -278,203 +181,109 @@ export struct GameBottomControls {
   @Builder
   private buildKeycap(digit: number) {
     Column() {
-      Column({ space: 1 }) {
-        Text(digitToChar(digit, true))
-          .fontSize(this.keycapHeight <= 46 ? 18 : 21)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(
-            this.activeDigit === digit
-              ? this.palette.onPrimary
-              : (this.notesMode ? this.palette.secondary : this.palette.onSurface)
-          )
-        if (this.showRemaining) {
-          Text(`${Math.max(0, this.remainingOf(digit))}`)
-            .fontSize(10)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(
-              this.activeDigit === digit
-                ? this.palette.onPrimary
-                : this.palette.onSurfaceMuted
-            )
-            .fontFeature('"tnum" 1')
-        }
+      Text(digitToChar(digit, true))
+        .fontSize(this.keycapHeight < 48 ? 19 : (this.keycapHeight >= 60 ? 28 : 23)).maxFontScale(1)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.activeDigit === digit ? this.palette.onPrimary :
+          (this.notesMode ? this.palette.secondary : this.palette.primary))
+      if (this.showRemaining) {
+        Text(String(Math.max(0, this.remainingOf(digit))))
+          .fontSize(11).maxFontScale(1).fontFeature('"tnum" 1')
+          .fontColor(this.activeDigit === digit ? this.palette.onPrimary : this.palette.onSurfaceMuted)
       }
-      .width('100%')
-      .height(this.keycapHeight - 3)
-      .justifyContent(FlexAlign.Center)
-      .alignItems(HorizontalAlign.Center)
-      .backgroundColor(
-        this.activeDigit === digit
-          ? (this.notesMode ? this.palette.secondary : this.palette.keycapActiveFace)
-          : this.palette.keycapFace
-      )
-      .borderRadius(12)
-      .border({
-        width: 1,
-        color: this.activeDigit === digit
-          ? this.palette.primary
-          : this.palette.outlineSoft
-      })
     }
-    .layoutWeight(1)
-    .height(this.keycapHeight)
-    .padding({ bottom: 3 })
-    .backgroundColor(
-      this.activeDigit === digit
-        ? this.palette.keycapActiveLip
-        : this.palette.keycapLip
-    )
-    .borderRadius(13)
-    .opacity(this.showRemaining && this.remainingOf(digit) <= 0 && this.activeDigit !== digit ? 0.22 : 1.0)
+    .layoutWeight(1).height(this.keycapHeight)
+    .justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
+    .backgroundColor(this.activeDigit === digit ?
+      (this.notesMode ? this.palette.secondary : this.palette.keycapActiveFace) : this.palette.keycapFace)
+    .borderRadius(this.columns > 6 ? 12 : 16)
+    .opacity(this.showRemaining && this.remainingOf(digit) <= 0 && this.activeDigit !== digit ? 0.35 : 1)
     .enabled(!(this.showRemaining && this.remainingOf(digit) <= 0 && this.activeDigit !== digit))
+    .accessibilityGroup(true)
+    .accessibilityText(digitToChar(digit, true) + (this.showRemaining ?
+      t(`，剩余 ${this.remainingOf(digit)} 个`, `, ${this.remainingOf(digit)} left`, this.lang) : ''))
     .gesture(
       GestureGroup(
         GestureMode.Exclusive,
-        LongPressGesture({ duration: 350 }).onAction(() => {
-          this.onDigitLongPress(digit)
-        }),
-        TapGesture().onAction(() => {
-          this.onDigitTap(digit)
-        })
+        LongPressGesture({ duration: 500 }).onAction(() => { this.onDigitLongPress(digit) }),
+        TapGesture().onAction(() => { this.onDigitTap(digit) })
       )
     )
   }
 
   @Builder
   private buildToolButton(
-    icon: string,
+    icon: Resource,
     label: string,
-    active: boolean,
-    hasSubmenu: boolean,
-    disabled: boolean,
+    active: () => boolean,
+    disabled: () => boolean,
     onTap: () => void,
     onLong: (() => void) | null
   ) {
-    Stack({ alignContent: Alignment.TopEnd }) {
-      Column() {
-        Column({ space: 2 }) {
-          Text(icon)
-            .fontSize(15)
-            .fontColor(active ? this.palette.onPrimary : this.palette.onSurface)
-          Text(label)
-            .fontSize(10)
-            .fontWeight(FontWeight.Medium)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .fontColor(active ? this.palette.onPrimary : this.palette.onSurfaceMuted)
-        }
-        .width('100%')
-        .height(this.toolbarHeight - 3)
-        .justifyContent(FlexAlign.Center)
-        .alignItems(HorizontalAlign.Center)
-        .backgroundColor(active ? this.palette.primary : this.palette.keycapFace)
-        .borderRadius(13)
-        .border({ width: 1, color: active ? this.palette.primary : this.palette.outlineSoft })
-      }
-      .width('100%')
-      .height(this.toolbarHeight)
-      .padding({ bottom: 3 })
-      .backgroundColor(active ? this.palette.keycapActiveLip : this.palette.keycapLip)
-      .borderRadius(14)
-
-      if (hasSubmenu) {
-        Row()
-          .width(5)
-          .height(5)
-          .borderRadius(2.5)
-          .backgroundColor(active ? this.palette.onPrimary : this.palette.primary)
-          .margin({ top: 6, right: 6 })
-      }
+    Column({ space: 3 }) {
+      SymbolGlyph(icon).fontSize(this.toolbarHeight < 48 ? 17 : 21)
+        .fontColor([active() ? this.palette.onPrimary : this.palette.onSurface])
+      Text(label)
+        .fontSize(12).minFontSize(10).maxFontSize(12).maxLines(1)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(active() ? this.palette.onPrimary : this.palette.onSurfaceMuted)
     }
-    .layoutWeight(1)
-    .opacity(disabled ? 0.4 : 1.0)
-    .enabled(!disabled)
+    .height(this.toolbarHeight).layoutWeight(1)
+    .justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
+    .backgroundColor(active() ? this.palette.primary : Color.Transparent).borderRadius(16)
+    .enabled(!disabled()).opacity(disabled() ? 0.4 : 1.0)
+    .accessibilityGroup(true).accessibilityText(label)
+    .accessibilityDescription(onLong ? t('长按查看更多操作', 'Hold for more actions', this.lang) : '')
     .gesture(
       GestureGroup(
         GestureMode.Exclusive,
-        LongPressGesture({ duration: 350 }).onAction(() => {
+        LongPressGesture({ duration: 500 }).onAction(() => {
           if (onLong) onLong()
+          else onTap()
         }),
-        TapGesture().onAction(() => {
-          onTap()
-        })
+        TapGesture().onAction(() => { onTap() })
       )
     )
   }
 
   @Builder
   private buildKeypadSection() {
-    Column({ space: 6 }) {
-      ForEach(this.digitRows(), (row: number[], rIdx: number) => {
-        Row({ space: 5 }) {
-          ForEach(row, (d: number) => {
-            this.buildKeycap(d)
-          }, (d: number) => `key_${d}`)
+    Column({ space: KEY_ROW_GAP }) {
+      ForEach(this.digitRows(), (row: number[]) => {
+        Row({ space: 4 }) {
+          ForEach(row, (digit: number) => {
+            this.buildKeycap(digit)
+          }, (digit: number) => String(digit))
         }
-        .width('100%')
-      }, (_row: number[], rIdx: number) => `krow_${rIdx}_${this.columns}_${this.gridSize}`)
+        .width((this.panelWidth + 4) * row.length / this.columns - 4)
+      }, (row: number[]) => row.join('_'))
     }
-    .width('100%')
+    .width('100%').alignItems(HorizontalAlign.Center)
   }
 
   @Builder
   private buildToolbarSection() {
-    Row({ space: 6 }) {
-      this.buildToolButton(
-        '↶',
-        t('撤销', 'Undo', this.lang),
-        false,
-        true,
-        !this.canUndo && !this.canRedo,
-        () => { this.onUndo() },
-        () => { this.onOpenUndoMenu() }
-      )
+    Row({ space: 4 }) {
+      this.buildToolButton($r('sys.symbol.arrow_counterclockwise'), t('撤销', 'Undo', this.lang),
+        () => false, () => !this.canUndo && !this.canRedo, () => { this.onUndo() }, () => { this.onOpenUndoMenu() })
       if (!this.disableHints) {
-        this.buildToolButton(
-          '💡',
-          t('提示', 'Hint', this.lang),
-          false,
-          false,
-          false,
-          () => { this.onHint() },
-          null
-        )
+        this.buildToolButton($r('sys.symbol.lightbulb'), t('提示', 'Hint', this.lang),
+          () => false, () => false, () => { this.onHint() }, null)
       }
-      this.buildToolButton(
-        '✎',
-        t('草稿', 'Notes', this.lang),
-        this.notesMode,
-        true,
-        false,
-        () => { this.onToggleNotes() },
-        () => { this.onOpenNotesMenu() }
-      )
-      this.buildToolButton(
-        '⌫',
-        t('擦除', 'Erase', this.lang),
-        this.eraseMode,
-        false,
-        false,
-        () => { this.onErase() },
-        () => { this.onEraseLongPress() }
-      )
+      this.buildToolButton($r('sys.symbol.pencil_line'), t('草稿', 'Notes', this.lang),
+        () => this.notesMode, () => false, () => { this.onToggleNotes() }, () => { this.onOpenNotesMenu() })
+      this.buildToolButton($r('sys.symbol.eraser_line'), t('擦除', 'Erase', this.lang),
+        () => this.eraseMode, () => false, () => { this.onErase() }, () => { this.onEraseLongPress() })
       if (this.advancedHintEnabled) {
-        this.buildToolButton(
-          '✦',
-          t('智解', 'Smart', this.lang),
-          false,
-          false,
-          false,
-          () => { this.onSmartHint() },
-          null
-        )
+        this.buildToolButton($r('sys.symbol.wand_and_stars'), t('智解', 'Smart', this.lang),
+          () => false, () => false, () => { this.onSmartHint() }, null)
       }
     }
     .width('100%')
   }
 
   build() {
-    Column({ space: 8 }) {
+    Column({ space: TOOL_GAP }) {
       if (this.funToolbarAbove) {
         this.buildToolbarSection()
         this.buildKeypadSection()

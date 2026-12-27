@@ -49,12 +49,22 @@ export interface AdaptiveLayoutPlan {
   gameLayout: GameLayoutMode
   useMasterDetail: boolean
   useTwoColumnLobby: boolean
+  useSideTabs: boolean
+  hasVerticalHinge: boolean
+  masterWidth: number
+  detailWidth: number
+  paneGap: number
+  controlsWidth: number
+  controlsHeight: number
+  keyboardColumns: number
+  modeHeight: number
   compactHud: boolean
   // Pane sizes in vp
   leftPaneWidth: number
   rightPaneWidth: number
   hingeGapX: number
   topPaneHeight: number
+  gamePaneHeight: number
   bottomPaneHeight: number
   hingeGapY: number
   // Board & controls sizing
@@ -95,169 +105,125 @@ export function projectHinge(content: DisplayRect, creases: DisplayRect[], densi
   return hinge
 }
 
-export function computeKeyboardColumns(boardSize: number, gameLayout: GameLayoutMode, controlsHeight: number): number {
-  if (gameLayout === 'split-horizontal') {
-    if (boardSize === 12) return controlsHeight < 360 ? 6 : 4
-    if (boardSize === 9) return controlsHeight < 360 ? 5 : 3
-    return 3
+/**
+ * Choose full-size keys first. A compact 9-board uses two centred rows when
+ * the nine 40 vp hit areas (plus four vp gutters) won't fit in one row.
+ */
+export function computeKeyboardColumns(size: number, mode: GameLayoutMode, height: number,
+  width: number = 520): number {
+  const capacity = Math.max(1, Math.floor((width + 4) / 44))
+  if (mode === 'split-horizontal' && height >= 240) {
+    return Math.min(capacity, size === 12 ? 4 : 3)
   }
-  if (gameLayout === 'tabletop-vertical') {
-    if (boardSize === 12) return 6
-    if (boardSize === 9) return 9
-    return 6
-  }
-  // Portrait stacked (straight phone / portrait tablet)
-  if (boardSize === 12) return 6
-  if (boardSize === 9) return 9
+  if (size === 9) return capacity >= 9 && mode !== 'split-horizontal' ? 9 : Math.min(capacity, 5)
+  if (size === 12 && capacity < 6) return Math.min(4, capacity)
+  if (size === 6 && capacity < 6) return Math.min(3, capacity)
   return 6
 }
 
-/**
- * Computes exact layout geometry for the current window and fold state so:
- * 1. Active play screen NEVER scrolls on phones, Pura X Max 1.4:1, unfolded foldables, tabletop, or tablets.
- * 2. Board never crosses a physical hinge/crease when split across hinge panes.
- * 3. Master-detail & two-column lobby engage cleanly on foldables (>= 600vp) and tablets (>= 840vp).
- */
-export function computeAdaptiveLayout(metrics: ViewportMetrics, boardGridSize: number = 9): AdaptiveLayoutPlan {
-  const safeW = Math.max(260, metrics.width - metrics.insetLeft - metrics.insetRight)
-  const safeH = Math.max(360, metrics.height - metrics.insetTop - metrics.insetBottom)
-  const aspect = safeW / safeH
+export const RAIL_WIDTH = 80
+export const HEADER_HEIGHT = 48
+export const HUD_HEIGHT = 40
+export const MODE_HEIGHT = 28
+export const KEY_ROW_GAP = 6
+export const TOOL_GAP = 8
 
-  const hasHorizontalHinge =
-    metrics.hinge.height > 0 &&
-    metrics.hinge.y >= 200 &&
-    (safeH - metrics.hinge.y - metrics.hinge.height) >= 190
+/** Compute all app and game dimensions in safe-area vp. Hinge coordinates
+ * already refer to the content origin, so don't subtract the insets twice. */
+export function computeAdaptiveLayout(metrics: ViewportMetrics, boardGridSize: number = 9,
+  showTabs: boolean = false): AdaptiveLayoutPlan {
+  const w = Math.floor(metrics.width - metrics.insetLeft - metrics.insetRight)
+  const h = Math.floor(metrics.height - metrics.insetTop - metrics.insetBottom)
+  const safeW = Math.max(1, w)
+  const safeH = Math.max(1, h)
+  const hinge = metrics.hinge
+  const hingeLeft = Math.floor(hinge.x)
+  const hingeRight = Math.ceil(hinge.x + hinge.width)
+  const hingeTop = Math.floor(hinge.y)
+  const hingeBottom = Math.ceil(hinge.y + hinge.height)
+  const vertical = !metrics.isFolded && hinge.width > 0 && hingeLeft >= 240 && safeW - hingeRight >= 240
+  // On a narrow tabletop, 12 digits need three rows of four instead of two rows of six.
+  const minControlsPane = boardGridSize === 12 && safeW < 284 ? 236 : 190
+  const tabletop = !metrics.isFolded && metrics.isHalfFolded && hinge.height > 0 &&
+    hingeTop >= 200 && safeH - hingeBottom >= minControlsPane
+  const rail = showTabs && safeW >= 840 && safeH >= 360 && !vertical && !tabletop
+  const pageW = safeW - (rail ? RAIL_WIDTH : 0)
+  const pad = vertical ? 16 : (pageW >= 840 ? 32 : (pageW >= 600 ? 24 : (pageW < 350 ? 12 : 16)))
+  const dual = pageW >= 600 || vertical
+  const maxW = vertical ? pageW : Math.min(pageW, dual ? 1160 : 540)
+  const gap = vertical ? hingeRight - hingeLeft + 16 : (pageW >= 840 ? 24 : 16)
+  const inner = Math.max(1, maxW - 2 * pad)
+  const master = vertical ? hingeLeft - pad - 8 : Math.floor((inner - gap) * 0.46)
+  const detail = dual ? inner - gap - master : inner
 
-  const hasVerticalHinge =
-    metrics.hinge.width > 0 &&
-    metrics.hinge.x >= 240 &&
-    (safeW - metrics.hinge.x - metrics.hinge.width) >= 240
+  const landscape = safeW > safeH * 1.05
+  const split = vertical || (safeW >= 480 && landscape) || (safeW >= 600 && safeH < 760)
+  let form: DeviceFormFactor = safeW < 350 ? 'phone-compact' : 'phone'
+  if (tabletop) form = 'fold-tabletop'
+  else if (vertical) form = 'fold-wide'
+  else if (safeW >= 840 && landscape) form = 'tablet-landscape'
+  else if (safeW >= 720 && !landscape) form = 'tablet-portrait'
+  else if (safeW >= 600 || split) form = 'fold-wide'
 
-  // 1. Half-folded tabletop only. A fully open device can still report a
-  // horizontal crease; aspect alone must not force the hover layout.
-  if (hasHorizontalHinge && metrics.isHalfFolded) {
-    const topH = Math.floor(metrics.hinge.y)
-    const gapY = Math.ceil(metrics.hinge.height)
-    const botH = Math.floor(safeH - topH - gapY)
-    const padH = safeW >= 600 ? 24 : 16
-    const maxBoardH = Math.max(180, topH - 72)
-    const maxBoardW = Math.max(180, safeW - padH * 2)
-    const boardSide = Math.floor(Math.min(maxBoardW, maxBoardH, 520))
-    return {
-      formFactor: 'fold-tabletop',
-      gameLayout: 'tabletop-vertical',
-      useMasterDetail: safeW >= 640,
-      useTwoColumnLobby: safeW >= 640,
-      compactHud: true,
-      leftPaneWidth: safeW,
-      rightPaneWidth: 0,
-      hingeGapX: 0,
-      topPaneHeight: topH,
-      bottomPaneHeight: botH,
-      hingeGapY: gapY,
-      boardSize: boardSide,
-      keycapHeight: botH < 240 ? 44 : 52,
-      toolbarHeight: botH < 240 ? 42 : 48,
-      contentMaxWidth: Math.min(safeW, 960),
-      pagePaddingH: padH
-    }
-  }
-
-  // 2. Determine FormFactor
-  let formFactor: DeviceFormFactor = 'phone'
-  if (safeW < 350) {
-    formFactor = 'phone-compact'
-  } else if (safeW >= 840 && aspect >= 1.05) {
-    formFactor = 'tablet-landscape'
-  } else if (safeW >= 720 && aspect < 1.05) {
-    formFactor = 'tablet-portrait'
-  } else if (safeW >= 560 || aspect > 1.05) {
-    formFactor = 'fold-wide'
-  } else {
-    formFactor = 'phone'
-  }
-
-  const isWideSplit =
-    hasVerticalHinge ||
-    formFactor === 'tablet-landscape' ||
-    (formFactor === 'fold-wide' && aspect > 1.05) ||
-    (safeW >= 640 && safeH < 760)
-
-  const pagePaddingH = safeW >= 840 ? 28 : (safeW >= 600 ? 20 : (safeW < 350 ? 10 : 14))
-  const useMasterDetail = safeW >= 640
-  const useTwoColumnLobby = safeW >= 620
-
-  if (isWideSplit) {
-    const innerW = safeW - pagePaddingH * 2
-    let leftW: number
-    let rightW: number
-    let gapX: number
-
-    if (hasVerticalHinge) {
-      leftW = Math.max(240, Math.floor(metrics.hinge.x - pagePaddingH - 8))
-      gapX = Math.ceil(metrics.hinge.width + 16)
-      rightW = Math.max(220, Math.floor(safeW - metrics.hinge.x - metrics.hinge.width - pagePaddingH - 8))
-    } else {
-      gapX = safeW >= 840 ? 24 : 14
-      const usable = innerW - gapX
-      const rightCap = safeW >= 960 ? 400 : 340
-      rightW = Math.min(rightCap, Math.max(230, Math.floor(usable * 0.42)))
-      leftW = Math.max(240, usable - rightW)
-    }
-
-    const availBoardH = Math.max(220, safeH - 68) // top bar + vertical padding
-    const boardCap = formFactor === 'tablet-landscape' ? 620 : 540
-    const boardSide = Math.floor(Math.min(leftW - 8, availBoardH, boardCap))
-    const compact = safeH < 520 || boardGridSize === 12
-
-    return {
-      formFactor,
-      gameLayout: 'split-horizontal',
-      useMasterDetail,
-      useTwoColumnLobby,
-      compactHud: compact,
-      leftPaneWidth: leftW,
-      rightPaneWidth: rightW,
-      hingeGapX: gapX,
-      topPaneHeight: safeH,
-      bottomPaneHeight: 0,
-      hingeGapY: 0,
-      boardSize: boardSide,
-      keycapHeight: compact ? 44 : 52,
-      toolbarHeight: compact ? 42 : 48,
-      contentMaxWidth: Math.min(safeW, 1160),
-      pagePaddingH
-    }
-  }
-
-  // Portrait stacked (straight phones, narrow outer fold screens, portrait tablets)
-  const compact = safeH < 680 || safeW < 360 || boardGridSize === 12
-  const keycapHeight = compact ? 46 : 54
-  const toolbarHeight = compact ? 44 : 50
-  const keyRows = boardGridSize === 12 ? 2 : 1
-  const topBarAndHudH = compact ? 104 : 118
-  const modeSlotH = 28
-  const bottomControlsH = toolbarHeight + keyRows * keycapHeight + (keyRows > 1 ? 8 : 0) + 30
-  const availBoardH = Math.max(210, safeH - topBarAndHudH - modeSlotH - bottomControlsH)
-  const maxBoardW = Math.min(safeW - pagePaddingH * 2, formFactor === 'tablet-portrait' ? 560 : 500)
-  const boardSide = Math.floor(Math.min(maxBoardW, availBoardH))
+  const mode: GameLayoutMode = tabletop ? 'tabletop-vertical' :
+    (split ? 'split-horizontal' : 'portrait-stacked')
+  const stacked = mode === 'portrait-stacked'
+  const gameWidth = safeW - 2 * pad
+  const gapX = mode === 'split-horizontal' ? gap : 0
+  const room = gameWidth - gapX
+  const right = mode === 'split-horizontal' ?
+    (vertical ? safeW - hingeRight - pad - 8 : Math.min(400, Math.max(216, Math.floor(room * 0.42)))) : 0
+  const left = room - right
+  const top = tabletop ? hingeTop : safeH
+  // Resizable windows can briefly be shorter than a usable board + keypad.
+  // Only those windows need a scrollable play area. Keep real pane sizes for
+  // the other screens and never move content over a tabletop hinge.
+  const gamePaneHeight = tabletop ? top : Math.max(top, stacked ? 480 : 264)
+  const bottom = tabletop ? safeH - hingeBottom : 0
+  const controlsWidth = Math.max(1, right || Math.min(gameWidth, 560))
+  // Reserved space matches the header, HUD, mode, spacing and bottom insets in GameView.
+  const area = tabletop ? bottom - 16 : (stacked ? gamePaneHeight - HEADER_HEIGHT - 20 : gamePaneHeight - 16)
+  const modeHeight = !stacked && area < 226 ? 0 : MODE_HEIGHT
+  const available = area - HUD_HEIGHT - modeHeight
+  const columns = computeKeyboardColumns(boardGridSize, mode, available, controlsWidth)
+  const rows = Math.ceil(boardGridSize / columns)
+  const compact = stacked ? safeH < 690 : area < 350
+  const preferredKey = compact ? 48 : (safeW >= 600 ? 68 : 56)
+  const wantedToolbar = compact ? 48 : 56
+  const gaps = TOOL_GAP + (rows - 1) * KEY_ROW_GAP
+  const budget = stacked ? available - Math.min(240, Math.floor(available / 2)) : available
+  const toolbar = Math.max(40, Math.min(wantedToolbar, budget - rows * 40 - gaps))
+  const key = Math.max(40, Math.min(preferredKey, Math.floor((budget - toolbar - gaps) / rows)))
+  const controlsHeight = toolbar + rows * key + gaps
+  const stageHeight = stacked ? available - controlsHeight : gamePaneHeight - HEADER_HEIGHT - 12
+  const boardSize = Math.max(1, Math.min(left, stageHeight, stacked ? 560 : 620))
 
   return {
-    formFactor,
-    gameLayout: 'portrait-stacked',
-    useMasterDetail,
-    useTwoColumnLobby,
+    formFactor: form,
+    gameLayout: mode,
+    useMasterDetail: dual,
+    useTwoColumnLobby: dual,
+    useSideTabs: rail,
+    hasVerticalHinge: vertical,
     compactHud: compact,
-    leftPaneWidth: safeW,
-    rightPaneWidth: 0,
-    hingeGapX: 0,
-    topPaneHeight: safeH,
-    bottomPaneHeight: 0,
-    hingeGapY: 0,
-    boardSize: boardSide,
-    keycapHeight,
-    toolbarHeight,
-    contentMaxWidth: Math.min(safeW, formFactor === 'tablet-portrait' ? 760 : 540),
-    pagePaddingH
+    masterWidth: dual ? master : inner,
+    detailWidth: detail,
+    paneGap: dual ? gap : 0,
+    leftPaneWidth: left,
+    rightPaneWidth: right,
+    hingeGapX: gapX,
+    topPaneHeight: top,
+    gamePaneHeight,
+    bottomPaneHeight: bottom,
+    hingeGapY: tabletop ? hingeBottom - hingeTop : 0,
+    boardSize,
+    controlsWidth,
+    controlsHeight,
+    modeHeight,
+    keyboardColumns: columns,
+    keycapHeight: key,
+    toolbarHeight: toolbar,
+    contentMaxWidth: maxW,
+    pagePaddingH: pad
   }
 }

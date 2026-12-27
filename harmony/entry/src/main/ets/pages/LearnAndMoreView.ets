@@ -1,3 +1,5 @@
+import { IconAction } from '../components/Navigation'
+import { clearBackHandler, setBackHandler } from '../ui/BackHandler'
 import { CeramicBoard } from '../components/CeramicBoard'
 import { decodeBoardToGrid, decodeNotes } from '../core/Codec'
 import { Cell, CellCoord, Note } from '../core/Types'
@@ -223,8 +225,8 @@ const TUTORIAL_LESSONS: TutorialLesson[] = [
 export struct LearnView {
   @Prop lang: ResolvedLang = 'zh'
   @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
-  layout!: AdaptiveLayoutPlan
-  palette!: ThemePalette
+  @State layout: AdaptiveLayoutPlan = sharedUi.layout
+  @State palette: ThemePalette = sharedUi.palette
   onBack: () => void = () => {}
 
   @State @Watch('onUiTick') private tab: 'sudoku' | 'app' = 'sudoku'
@@ -294,16 +296,16 @@ export struct LearnView {
   }
 
   @Builder
-  private buildLessonDetail(lesson: TutorialLesson) {
+  private buildLessonDetail() {
     Scroll() {
       Column({ space: 12 }) {
         Row() {
-          Text(this.lang === 'zh' ? lesson.titleZh : lesson.titleEn)
+          Text(this.lang === 'zh' ? this.currentLesson().titleZh : this.currentLesson().titleEn)
             .fontSize(18)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.palette.onSurface)
             .layoutWeight(1)
-          Text(`${this.stepIdx + 1} / ${lesson.steps.length}`)
+          Text(`${this.stepIdx + 1} / ${this.currentLesson().steps.length}`)
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.palette.primary)
@@ -315,7 +317,7 @@ export struct LearnView {
 
         CeramicBoard({
           slotId: 'learn',
-          boardSize: Math.min(this.layout.boardSize, 320),
+          boardSize: Math.min(this.layout.detailWidth - 16, 360),
           gridSize: 9,
           sectionHeight: 3,
           sectionWidth: 3,
@@ -330,12 +332,12 @@ export struct LearnView {
           paused: false,
           showSolution: false,
           zoomable: false,
-          grid: this.buildStepGrid(this.currentStep(lesson)),
+          grid: this.buildStepGrid(this.currentStep(this.currentLesson())),
           solvedValues: [],
-          notes: this.stepNotes(this.currentStep(lesson)),
+          notes: this.stepNotes(this.currentStep(this.currentLesson())),
           cages: [],
-          hintTarget: this.currentStep(lesson).targetCell,
-          hintHelpCells: this.currentStep(lesson).highlightCells,
+          hintTarget: this.currentStep(this.currentLesson()).targetCell,
+          hintHelpCells: this.currentStep(this.currentLesson()).highlightCells,
           palette: this.palette,
           onCellTap: (r: number, c: number) => {
             this.tappedRow = r
@@ -344,7 +346,7 @@ export struct LearnView {
           }
         })
 
-        if (lesson.supportsErrorToggle) {
+        if (this.currentLesson().supportsErrorToggle) {
           Row() {
             Text(t('实时高亮冲突错误格', 'Highlight rule violations', this.lang))
               .fontSize(14)
@@ -361,22 +363,22 @@ export struct LearnView {
           .padding({ left: 14, right: 14, top: 10, bottom: 10 })
           .backgroundColor(this.palette.surfaceCard)
           .borderRadius(12)
-          .border({ width: 1, color: this.palette.outlineSoft })
+
         }
 
-        Text(this.lang === 'zh' ? this.currentStep(lesson).textZh : this.currentStep(lesson).textEn)
+        Text(this.lang === 'zh' ? this.currentStep(this.currentLesson()).textZh : this.currentStep(this.currentLesson()).textEn)
           .fontSize(14)
           .lineHeight(21)
           .fontColor(this.palette.onSurface)
           .width('100%')
           .padding(14)
           .backgroundColor(this.palette.surfaceCard)
-          .borderRadius(14)
-          .border({ width: 1, color: this.palette.outlineSoft })
+          .borderRadius(20)
 
-        if (lesson.steps.length > 1) {
+
+        if (this.currentLesson().steps.length > 1) {
           Row({ space: 10 }) {
-            Button(t('← 上一步', '← Previous', this.lang))
+            Button(t('上一步', 'Previous', this.lang))
               .layoutWeight(1)
               .height(42)
               .fontColor(this.palette.onSurface)
@@ -392,16 +394,16 @@ export struct LearnView {
                   this.boardRenderSeq++
                 }
               })
-            Button(t('下一步 →', 'Next →', this.lang))
+            Button(t('下一步', 'Next', this.lang))
               .layoutWeight(1)
               .height(42)
               .fontColor(this.palette.onPrimary)
               .backgroundColor(this.palette.primary)
               .borderRadius(12)
-              .enabled(this.stepIdx < lesson.steps.length - 1)
-              .opacity(this.stepIdx < lesson.steps.length - 1 ? 1.0 : 0.4)
+              .enabled(this.stepIdx < this.currentLesson().steps.length - 1)
+              .opacity(this.stepIdx < this.currentLesson().steps.length - 1 ? 1.0 : 0.4)
               .onClick(() => {
-                if (this.stepIdx < lesson.steps.length - 1) {
+                if (this.stepIdx < this.currentLesson().steps.length - 1) {
                   this.stepIdx++
                   this.tappedRow = -1
                   this.tappedCol = -1
@@ -417,25 +419,21 @@ export struct LearnView {
       .padding({ bottom: 20 })
     }
     .width('100%')
-    .height('100%')
+    .height('100%').align(Alignment.Top)
     .scrollBar(BarState.Off)
   }
 
   build() {
     Column({ space: 10 }) {
       Row({ space: 10 }) {
-        Button('←')
-          .width(38).height(38).fontSize(18)
-          .fontColor(this.palette.onSurface).backgroundColor(this.palette.surfaceCard).borderRadius(19)
-          .onClick(() => { this.onBack() })
-        Text(t('交互式解题教学', 'Learn', this.lang))
-          .fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface).layoutWeight(1)
+        Text(t('解题教学', 'Learn', this.lang))
+          .height(56).fontSize(28).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface).layoutWeight(1)
       }
       .width('100%')
 
       Row({ space: 8 }) {
         Text(t('数独技巧', 'Sudoku Techniques', this.lang))
-          .layoutWeight(1).height(36).textAlign(TextAlign.Center).fontSize(13).fontWeight(FontWeight.Medium)
+          .layoutWeight(1).height(40).textAlign(TextAlign.Center).fontSize(13).fontWeight(FontWeight.Medium)
           .fontColor(this.tab === 'sudoku' ? this.palette.onPrimary : this.palette.onSurface)
           .backgroundColor(this.tab === 'sudoku' ? this.palette.primary : this.palette.surfaceCard)
           .borderRadius(10)
@@ -446,7 +444,7 @@ export struct LearnView {
             this.boardRenderSeq++
           })
         Text(t('应用操作', 'App Guide', this.lang))
-          .layoutWeight(1).height(36).textAlign(TextAlign.Center).fontSize(13).fontWeight(FontWeight.Medium)
+          .layoutWeight(1).height(40).textAlign(TextAlign.Center).fontSize(13).fontWeight(FontWeight.Medium)
           .fontColor(this.tab === 'app' ? this.palette.onPrimary : this.palette.onSurface)
           .backgroundColor(this.tab === 'app' ? this.palette.primary : this.palette.surfaceCard)
           .borderRadius(10)
@@ -460,8 +458,9 @@ export struct LearnView {
       .width('100%')
 
       if (this.layout.useMasterDetail) {
-        Row({ space: 18 }) {
-          Column({ space: 8 }) {
+        Row({ space: this.layout.paneGap }) {
+          Scroll() {
+            Column({ space: 8 }) {
             ForEach(this.lessonsForTab(), (lesson: TutorialLesson) => {
               Column({ space: 3 }) {
                 Text(this.lang === 'zh' ? lesson.titleZh : lesson.titleEn)
@@ -471,20 +470,21 @@ export struct LearnView {
               }
               .width('100%').padding(14).alignItems(HorizontalAlign.Start)
               .backgroundColor(this.currentLesson().id === lesson.id ? this.palette.primaryContainer : this.palette.surfaceCard)
-              .borderRadius(14).border({ width: 1, color: this.palette.outlineSoft })
+              .borderRadius(20)
               .onClick(() => {
                 this.selectedId = lesson.id
                 this.stepIdx = 0
                 this.boardRenderSeq++
               })
             }, (l: TutorialLesson) => `lt_${l.id}`)
+            }.width('100%')
           }
-          .layoutWeight(0.85).height('100%')
+          .width(this.layout.masterWidth).height('100%').scrollBar(BarState.Off).align(Alignment.Top)
 
           Column() {
-            this.buildLessonDetail(this.currentLesson())
+            this.buildLessonDetail()
           }
-          .layoutWeight(1.15).height('100%')
+          .width(this.layout.detailWidth).height('100%')
         }
         .width('100%').layoutWeight(1)
       } else {
@@ -494,7 +494,7 @@ export struct LearnView {
               Text(this.lang === 'zh' ? lesson.titleZh : lesson.titleEn)
                 .fontSize(12).fontWeight(FontWeight.Medium)
                 .fontColor(this.currentLesson().id === lesson.id ? this.palette.onPrimary : this.palette.onSurface)
-                .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+                .padding({ left: 12, right: 12, top: 7, bottom: 7 }).constraintSize({ minHeight: 40, minWidth: 40 })
                 .backgroundColor(this.currentLesson().id === lesson.id ? this.palette.primary : this.palette.surfaceCard)
                 .borderRadius(999)
                 .onClick(() => {
@@ -508,7 +508,7 @@ export struct LearnView {
         .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%')
 
         Column() {
-          this.buildLessonDetail(this.currentLesson())
+          this.buildLessonDetail()
         }
         .width('100%').layoutWeight(1)
       }
@@ -523,74 +523,77 @@ export struct LearnView {
 @Component
 export struct MoreView {
   @Prop lang: ResolvedLang = 'zh'
-  @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
-  layout!: AdaptiveLayoutPlan
-  palette!: ThemePalette
-
-  onBack: () => void = () => {}
+  @Prop layout: AdaptiveLayoutPlan = sharedUi.layout
+  @Prop palette: ThemePalette = sharedUi.palette
   onOpenSettings: () => void = () => {}
   onOpenBackup: () => void = () => {}
-  onOpenFolders: () => void = () => {}
-  onOpenLearn: () => void = () => {}
+  onOpenAccount: () => void = () => {}
+  onOpenHistory: () => void = () => {}
+  onOpenLeaderboard: () => void = () => {}
   onOpenAbout: () => void = () => {}
 
   @Builder
-  private menuRow(icon: string, title: string, subtitle: string, action: () => void) {
-    Row({ space: 14 }) {
-      Text(icon).fontSize(20)
-      Column({ space: 2 }) {
-        Text(title).fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.palette.onSurface)
-        Text(subtitle).fontSize(12).fontColor(this.palette.onSurfaceMuted)
-      }
-      .layoutWeight(1).alignItems(HorizontalAlign.Start)
-      Text('›').fontSize(18).fontColor(this.palette.onSurfaceMuted)
+  private item(glyph: Resource, title: string, info: string, action: () => void) {
+    Button({ type: ButtonType.Normal }) {
+      Row({ space: 14 }) {
+        SymbolGlyph(glyph).fontSize(22).fontColor([this.palette.primary])
+        Column({ space: 4 }) {
+          Text(title).fontSize(16).fontWeight(FontWeight.Medium).fontColor(this.palette.onSurface)
+          Text(info).fontSize(13).fontColor(this.palette.onSurfaceMuted)
+        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        SymbolGlyph($r('sys.symbol.chevron_forward')).fontSize(15).fontColor([this.palette.onSurfaceMuted])
+      }.width('100%').padding(16)
     }
-    .width('100%').padding(14).onClick(action)
+    .width('100%').backgroundColor(Color.Transparent).accessibilityText(title).onClick(action)
   }
 
-  private onUiTick(): void {
-    if (this.uiTick <= 0) return
-    this.layout = sharedUi.layout
-    this.palette = sharedUi.palette
+  @Builder
+  private playerGroup() {
+    Column() {
+      this.item($r('sys.symbol.person'), t('账号与云同步', 'Account and sync', this.lang),
+        t('管理登录和云端存档', 'Sign in and sync your games', this.lang), () => { this.onOpenAccount() })
+      Divider().color(this.palette.outlineSoft).margin({ left: 52, right: 16 })
+      this.item($r('sys.symbol.arrow_counterclockwise_clock'), t('对局历史', 'History', this.lang),
+        t('回顾棋盘、续局和导出', 'Review, resume or export puzzles', this.lang), () => { this.onOpenHistory() })
+      Divider().color(this.palette.outlineSoft).margin({ left: 52, right: 16 })
+      this.item($r('sys.symbol.star_trophy'), t('全球排行榜', 'Leaderboards', this.lang),
+        t('每日挑战、竞速和连胜', 'Daily, fastest and streaks', this.lang), () => { this.onOpenLeaderboard() })
+    }.width('100%').borderRadius(20).backgroundColor(this.palette.surfaceCard).clip(true)
   }
 
-  aboutToAppear(): void {
-    this.onUiTick()
+  @Builder
+  private appGroup() {
+    Column() {
+      this.item($r('sys.symbol.gearshape'), t('设置', 'Settings', this.lang),
+        t('外观、玩法、辅助和语言', 'Appearance, gameplay and language', this.lang), () => { this.onOpenSettings() })
+      Divider().color(this.palette.outlineSoft).margin({ left: 52, right: 16 })
+      this.item($r('sys.symbol.archivebox'), t('本地备份与恢复', 'Backup and restore', this.lang),
+        t('可与安卓版互通的 JSON 备份', 'Android-compatible JSON backups', this.lang), () => { this.onOpenBackup() })
+      Divider().color(this.palette.outlineSoft).margin({ left: 52, right: 16 })
+      this.item($r('sys.symbol.info_circle'), t('关于 LibreSudoku', 'About LibreSudoku', this.lang),
+        'v2.0.2 (22) · GPL-3.0', () => { this.onOpenAbout() })
+    }.width('100%').borderRadius(20).backgroundColor(this.palette.surfaceCard).clip(true)
   }
 
   build() {
-    Column({ space: 12 }) {
-      Row({ space: 10 }) {
-        Button('←')
-          .width(38).height(38).fontSize(18)
-          .fontColor(this.palette.onSurface).backgroundColor(this.palette.surfaceCard).borderRadius(19)
-          .onClick(() => { this.onBack() })
+    Scroll() {
+      Column({ space: 16 }) {
         Text(t('更多', 'More', this.lang))
-          .fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface).layoutWeight(1)
+          .fontSize(28).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface).width('100%').height(56)
+        if (this.layout.useMasterDetail) {
+          Row({ space: this.layout.paneGap }) {
+            Column() { this.playerGroup() }.width(this.layout.masterWidth)
+            Column() { this.appGroup() }.width(this.layout.detailWidth)
+          }.alignItems(VerticalAlign.Top).width('100%')
+        } else {
+          this.playerGroup()
+          this.appGroup()
+        }
       }
-      .width('100%')
-
-      Column() {
-        this.menuRow('⚙', t('设置', 'Settings', this.lang), t('外观、棋盘主题、玩法、辅助、智能提示与语言', 'Appearance, board theme, gameplay, assistance & language', this.lang), () => { this.onOpenSettings() })
-        Divider().color(this.palette.outlineSoft).margin({ left: 16, right: 16 })
-        this.menuRow('📦', t('本地备份与恢复', 'Backup & Restore', this.lang), t('与 Android 互通的 JSON 完整备份与恢复', 'Android-compatible JSON backup & restore', this.lang), () => { this.onOpenBackup() })
-        Divider().color(this.palette.outlineSoft).margin({ left: 16, right: 16 })
-        this.menuRow('📁', t('题库与文件夹', 'Folders', this.lang), t('管理自建题目、批量生成与导入 .sdm/.opensudoku', 'Manage custom puzzles, batch generation & file imports', this.lang), () => { this.onOpenFolders() })
-        Divider().color(this.palette.outlineSoft).margin({ left: 16, right: 16 })
-        this.menuRow('📖', t('解题教学', 'Learn', this.lang), t('交互式数独技巧演练与操作指南', 'Interactive Sudoku tutorials & controls guide', this.lang), () => { this.onOpenLearn() })
-        Divider().color(this.palette.outlineSoft).margin({ left: 16, right: 16 })
-        this.menuRow('ℹ', t('关于 LibreSudoku', 'About', this.lang), 'v2.0.2 (22) · GPL-3.0', () => { this.onOpenAbout() })
-      }
-      .width('100%')
-      .constraintSize({ maxWidth: 560 })
-      .backgroundColor(this.palette.surfaceCard)
-      .borderRadius(16)
-      .border({ width: 1, color: this.palette.outlineSoft })
+      .width('100%').constraintSize({ maxWidth: this.layout.contentMaxWidth })
+      .padding({ left: this.layout.pagePaddingH, right: this.layout.pagePaddingH, top: 8, bottom: 20 })
     }
-    .width('100%')
-    .height('100%')
-    .alignItems(HorizontalAlign.Center)
-    .padding({ left: this.layout.pagePaddingH, right: this.layout.pagePaddingH, top: 6, bottom: 12 })
+    .width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
   }
 }
 
@@ -600,8 +603,8 @@ export struct BackupView {
   @Prop lastBackupAt: number | null = null
   @Prop dateFormat: string = ''
   @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
-  layout!: AdaptiveLayoutPlan
-  palette!: ThemePalette
+  @State layout: AdaptiveLayoutPlan = sharedUi.layout
+  @State palette: ThemePalette = sharedUi.palette
 
   onBack: () => void = () => {}
   onExportBackup: (includeSettings: boolean) => Promise<void> = async () => {}
@@ -620,7 +623,17 @@ export struct BackupView {
     this.palette = sharedUi.palette
   }
 
+  aboutToDisappear(): void {
+    clearBackHandler('backup')
+  }
+
   aboutToAppear(): void {
+    setBackHandler('backup', (overlayOnly: boolean): boolean => {
+      if (this.showRestoreConfirm) this.showRestoreConfirm = false
+      else if (this.restoreErrorDetail.length > 0) this.restoreErrorDetail = ''
+      else return false
+      return true
+    })
     this.onUiTick()
   }
 
@@ -628,62 +641,61 @@ export struct BackupView {
     Stack() {
       Column({ space: 14 }) {
         Row({ space: 10 }) {
-          Button('←')
-            .width(38).height(38).fontSize(18)
-            .fontColor(this.palette.onSurface).backgroundColor(this.palette.surfaceCard).borderRadius(19)
-            .onClick(() => { this.onBack() })
+          IconAction({ label: t('返回', 'Back', this.lang), tint: this.palette.onSurface, onPress: () => { this.onBack() } })
           Text(t('本地备份与恢复', 'Backup & Restore', this.lang))
-            .fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface).layoutWeight(1)
+            .fontSize(22).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface).layoutWeight(1)
         }
         .width('100%')
 
-        Column({ space: 12 }) {
-          Text(t(`上次本地备份：${formatTimestamp(this.lastBackupAt, this.dateFormat, this.lang)}`, `Last local backup: ${formatTimestamp(this.lastBackupAt, this.dateFormat, this.lang)}`, this.lang))
-            .fontSize(13).fontColor(this.palette.onSurfaceMuted).width('100%')
+        Scroll() {
+          Column({ space: 12 }) {
+            Text(t(`上次本地备份：${formatTimestamp(this.lastBackupAt, this.dateFormat, this.lang)}`, `Last local backup: ${formatTimestamp(this.lastBackupAt, this.dateFormat, this.lang)}`, this.lang))
+              .fontSize(13).fontColor(this.palette.onSurfaceMuted).width('100%')
 
-          Row() {
-            Text(t('备份中包含应用设置', 'Include app settings in backup', this.lang))
-              .fontSize(14).fontColor(this.palette.onSurface).layoutWeight(1)
-            Toggle({ type: ToggleType.Switch, isOn: this.includeSettingsExport })
-              .selectedColor(this.palette.primary)
-              .onChange((v: boolean) => { this.includeSettingsExport = v })
+            Row() {
+              Text(t('备份中包含应用设置', 'Include app settings in backup', this.lang))
+                .fontSize(14).fontColor(this.palette.onSurface).layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.includeSettingsExport })
+                .selectedColor(this.palette.primary)
+                .onChange((v: boolean) => { this.includeSettingsExport = v })
+            }
+            .width('100%')
+
+            Button(t('导出 JSON 备份文件', 'Create Backup (JSON)', this.lang))
+              .width('100%').height(46).fontColor(this.palette.onPrimary).backgroundColor(this.palette.primary).borderRadius(12)
+              .enabled(!this.busy)
+              .onClick(async () => {
+                this.busy = true
+                try {
+                  await this.onExportBackup(this.includeSettingsExport)
+                } finally {
+                  this.busy = false
+                }
+              })
+
+            Divider().color(this.palette.outlineSoft).margin({ top: 6, bottom: 6 })
+
+            Row() {
+              Text(t('恢复时同时覆盖应用设置', 'Also restore settings from backup', this.lang))
+                .fontSize(14).fontColor(this.palette.onSurface).layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.restoreSettingsImport })
+                .selectedColor(this.palette.primary)
+                .onChange((v: boolean) => { this.restoreSettingsImport = v })
+            }
+            .width('100%')
+
+            Button(t('从 JSON 备份恢复（覆盖当前数据）', 'Restore from Backup JSON', this.lang))
+              .width('100%').height(46).fontColor(this.palette.onPrimaryContainer).backgroundColor(this.palette.primaryContainer).borderRadius(12)
+              .enabled(!this.busy)
+              .onClick(() => { this.showRestoreConfirm = true })
           }
           .width('100%')
+          .constraintSize({ maxWidth: 540 })
+          .padding(18)
+          .backgroundColor(this.palette.surfaceCard)
+          .borderRadius(22)
 
-          Button(t('导出 JSON 备份文件', 'Create Backup (JSON)', this.lang))
-            .width('100%').height(46).fontColor(this.palette.onPrimary).backgroundColor(this.palette.primary).borderRadius(12)
-            .enabled(!this.busy)
-            .onClick(async () => {
-              this.busy = true
-              try {
-                await this.onExportBackup(this.includeSettingsExport)
-              } finally {
-                this.busy = false
-              }
-            })
-
-          Divider().color(this.palette.outlineSoft).margin({ top: 6, bottom: 6 })
-
-          Row() {
-            Text(t('恢复时同时覆盖应用设置', 'Also restore settings from backup', this.lang))
-              .fontSize(14).fontColor(this.palette.onSurface).layoutWeight(1)
-            Toggle({ type: ToggleType.Switch, isOn: this.restoreSettingsImport })
-              .selectedColor(this.palette.primary)
-              .onChange((v: boolean) => { this.restoreSettingsImport = v })
-          }
-          .width('100%')
-
-          Button(t('从 JSON 备份恢复（覆盖当前数据）', 'Restore from Backup JSON', this.lang))
-            .width('100%').height(46).fontColor(this.palette.onPrimaryContainer).backgroundColor(this.palette.primaryContainer).borderRadius(12)
-            .enabled(!this.busy)
-            .onClick(() => { this.showRestoreConfirm = true })
-        }
-        .width('100%')
-        .constraintSize({ maxWidth: 540 })
-        .padding(18)
-        .backgroundColor(this.palette.surfaceCard)
-        .borderRadius(16)
-        .border({ width: 1, color: this.palette.outlineSoft })
+        }.width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Off)
       }
       .width('100%')
       .height('100%')
@@ -692,7 +704,7 @@ export struct BackupView {
 
       if (this.showRestoreConfirm) {
         Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.showRestoreConfirm = false })
+          Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => { this.showRestoreConfirm = false })
           Column({ space: 12 }) {
             Text(t('确认从备份恢复？', 'Restore from backup?', this.lang))
               .fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface)
@@ -717,14 +729,14 @@ export struct BackupView {
             }.width('100%')
           }
           .width('86%').constraintSize({ maxWidth: 380 }).padding(20)
-          .backgroundColor(this.palette.surfaceCard).borderRadius(16)
+          .backgroundColor(this.palette.surfaceCard).borderRadius(22)
         }
         .width('100%').height('100%')
       }
 
       if (this.restoreErrorDetail.length > 0) {
         Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.restoreErrorDetail = '' })
+          Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => { this.restoreErrorDetail = '' })
           Column({ space: 12 }) {
             Text(t('备份恢复失败', 'Backup Restore Failed', this.lang))
               .fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette.error)
@@ -741,7 +753,7 @@ export struct BackupView {
             }.width('100%')
           }
           .width('86%').constraintSize({ maxWidth: 400 }).padding(20)
-          .backgroundColor(this.palette.surfaceCard).borderRadius(16)
+          .backgroundColor(this.palette.surfaceCard).borderRadius(22)
         }
         .width('100%').height('100%')
       }
@@ -754,8 +766,8 @@ export struct BackupView {
 export struct AboutView {
   @Prop lang: ResolvedLang = 'zh'
   @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
-  layout!: AdaptiveLayoutPlan
-  palette!: ThemePalette
+  @State layout: AdaptiveLayoutPlan = sharedUi.layout
+  @State palette: ThemePalette = sharedUi.palette
 
   onBack: () => void = () => {}
   onOpenUrl: (url: string) => void = () => {}
@@ -767,7 +779,16 @@ export struct AboutView {
     this.palette = sharedUi.palette
   }
 
+  aboutToDisappear(): void {
+    clearBackHandler('about')
+  }
+
   aboutToAppear(): void {
+    setBackHandler('about', (overlayOnly: boolean): boolean => {
+      if (!this.showLicenses) return false
+      this.showLicenses = false
+      return true
+    })
     this.onUiTick()
   }
 
@@ -775,12 +796,9 @@ export struct AboutView {
     Stack() {
       Column({ space: 14 }) {
         Row({ space: 10 }) {
-          Button('←')
-            .width(38).height(38).fontSize(18)
-            .fontColor(this.palette.onSurface).backgroundColor(this.palette.surfaceCard).borderRadius(19)
-            .onClick(() => { this.onBack() })
+          IconAction({ label: t('返回', 'Back', this.lang), tint: this.palette.onSurface, onPress: () => { this.onBack() } })
           Text(t('关于', 'About', this.lang))
-            .fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface).layoutWeight(1)
+            .fontSize(22).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface).layoutWeight(1)
         }
         .width('100%')
 
@@ -799,7 +817,7 @@ export struct AboutView {
                 .fontSize(13).lineHeight(20).textAlign(TextAlign.Center).fontColor(this.palette.onSurfaceMuted)
             }
             .width('100%').padding(20).alignItems(HorizontalAlign.Center)
-            .backgroundColor(this.palette.surfaceCard).borderRadius(16).border({ width: 1, color: this.palette.outlineSoft })
+            .backgroundColor(this.palette.surfaceCard).borderRadius(22)
 
             Column({ space: 10 }) {
               Text(t('项目链接与致谢', 'Links & Credits', this.lang))
@@ -815,7 +833,7 @@ export struct AboutView {
                 .onClick(() => { this.showLicenses = true })
             }
             .width('100%').padding(16)
-            .backgroundColor(this.palette.surfaceCard).borderRadius(16).border({ width: 1, color: this.palette.outlineSoft })
+            .backgroundColor(this.palette.surfaceCard).borderRadius(22)
           }
           .width('100%').constraintSize({ maxWidth: 540 }).padding({ bottom: 20 })
         }
@@ -828,7 +846,7 @@ export struct AboutView {
 
       if (this.showLicenses) {
         Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.showLicenses = false })
+          Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => { this.showLicenses = false })
           Column({ space: 12 }) {
             Text(t('开源许可证与致谢', 'Open Source Licenses', this.lang))
               .fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface)
@@ -846,7 +864,7 @@ export struct AboutView {
               .onClick(() => { this.showLicenses = false })
           }
           .width('86%').constraintSize({ maxWidth: 420 }).padding(20)
-          .backgroundColor(this.palette.surfaceCard).borderRadius(16)
+          .backgroundColor(this.palette.surfaceCard).borderRadius(22)
         }
         .width('100%').height('100%')
       }

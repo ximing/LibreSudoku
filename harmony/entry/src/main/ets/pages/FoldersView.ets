@@ -1,3 +1,5 @@
+import { IconAction } from '../components/Navigation'
+import { clearBackHandler, setBackHandler } from '../ui/BackHandler'
 import { BoardPreview } from '../components/BoardPreview'
 import { CeramicBoard } from '../components/CeramicBoard'
 import {
@@ -29,17 +31,17 @@ import { BoardPaint, publishBoardPaint, sharedUi } from '../ui/LiveModel'
 @Component
 export struct FoldersView {
   @Prop lang: ResolvedLang = 'zh'
+  @Prop standalone: boolean = false
   @Prop dataVersion: number = 0
-  @Prop pendingImportText: string = ''
   @Prop @Watch('onImportToken') importToken: number = 0
 
   @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
-  folders: Folder[] = []
-  recentFolderGames: BoardWithSavedGame[] = []
+  @State folders: Folder[] = []
+  @State recentFolderGames: BoardWithSavedGame[] = []
   getBoardsInFolder: (folderUid: number) => BoardWithSavedGame[] = () => []
   countBoardsInFolder: (folderUid: number) => number = () => 0
-  layout!: AdaptiveLayoutPlan
-  palette!: ThemePalette
+  @State layout: AdaptiveLayoutPlan = sharedUi.layout
+  @State palette: ThemePalette = sharedUi.palette
 
   onBack: () => void = () => {}
   onCreateFolder: (name: string) => Promise<Folder> = async () => ({ uid: 0, name: '', createdAt: 0 })
@@ -94,9 +96,18 @@ export struct FoldersView {
   @State private importDiff: GameDifficulty = GameDifficulty.Moderate
   @State private importNewFolderName: string = ''
 
+  @State private batchDone: number = 0
+  @State private batchTotal: number = 0
   private consumedImportToken: number = 0
 
+  aboutToDisappear(): void {
+    clearBackHandler('folders')
+  }
+
   aboutToAppear(): void {
+    setBackHandler('folders', (overlayOnly: boolean): boolean => {
+      return this.handleBack(overlayOnly)
+    })
     this.onUiTick()
     this.consumeImport()
   }
@@ -112,6 +123,8 @@ export struct FoldersView {
 
   private syncLive(): void {
     if (this.uiTick <= 0) return
+    this.batchDone = sharedUi.batchDone
+    this.batchTotal = sharedUi.batchTotal
     this.folders = sharedUi.folders
     this.recentFolderGames = sharedUi.recentFolderGames
     this.layout = sharedUi.layout
@@ -121,7 +134,7 @@ export struct FoldersView {
   private consumeImport(): void {
     if (this.importToken <= 0 || this.importToken === this.consumedImportToken) return
     this.consumedImportToken = this.importToken
-    const text = sharedUi.importText.length > 0 ? sharedUi.importText : this.pendingImportText
+    const text = sharedUi.importText
     sharedUi.importText = ''
     if (text.length > 0) this.openImportContent(text)
   }
@@ -267,19 +280,18 @@ export struct FoldersView {
                   boardString: item.savedGame ? item.savedGame.currentBoard : item.board.initialBoard,
                   initialString: item.board.initialBoard,
                   gameType: item.board.type,
-                  previewSize: 72,
+                  previewSize: this.layout.topPaneHeight < 430 ? 36 : 72,
                   themeKey: `${this.palette.primary}_${this.palette.isDark}`,
                   palette: this.palette
                 })
                 Text(difficultyLabel(item.board.difficulty, this.lang))
-                  .fontSize(11)
+                  .fontSize(12)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(this.palette.onSurface)
               }
               .padding(8)
               .backgroundColor(this.palette.surfaceCard)
               .borderRadius(12)
-              .border({ width: 1, color: this.palette.outlineSoft })
               .onClick(() => { this.onPlayBoard(item.board.uid) })
             }, (i: BoardWithSavedGame) => `rfg_${i.board.uid}`)
           }
@@ -291,7 +303,7 @@ export struct FoldersView {
 
       if (this.folders.length === 0) {
         Column({ space: 10 }) {
-          Text('📁').fontSize(38)
+          SymbolGlyph($r('sys.symbol.folder_fill')).fontSize(52).fontColor([this.palette.primary])
           Text(t('还没有题库文件夹', 'No puzzle folders yet', this.lang))
             .fontSize(15)
             .fontColor(this.palette.onSurfaceMuted)
@@ -314,11 +326,11 @@ export struct FoldersView {
         List({ space: 10 }) {
           ForEach(this.folders, (f: Folder) => {
             ListItem() {
-              Row({ space: 12 }) {
-                Text('📁').fontSize(22)
+              Row({ space: 4 }) {
+                SymbolGlyph($r('sys.symbol.folder_fill')).fontSize(24).fontColor([this.palette.primary])
                 Column({ space: 2 }) {
                   Text(f.name)
-                    .fontSize(15)
+                    .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).fontSize(15)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.palette.onSurface)
                   Text(t(`${this.countBoardsInFolder(f.uid)} 道题目`, `${this.countBoardsInFolder(f.uid)} puzzles`, this.lang))
@@ -328,41 +340,25 @@ export struct FoldersView {
                 .layoutWeight(1)
                 .alignItems(HorizontalAlign.Start)
 
-                Button(t('重命名', 'Rename', this.lang))
-                  .height(30)
-                  .fontSize(11)
-                  .fontColor(this.palette.onSurface)
-                  .backgroundColor(this.palette.surfaceLow)
-                  .borderRadius(8)
-                  .padding({ left: 8, right: 8 })
-                  .onClick(() => {
+                IconAction({
+                  glyph: $r('sys.symbol.square_and_pencil'), label: t('重命名', 'Rename', this.lang),
+                  hitSize: 40, tint: this.palette.onSurfaceMuted, onPress: () => {
                     this.renameFolderUid = f.uid
                     this.folderNameInput = f.name
                     this.showCreateFolderDialog = true
-                  })
-
-                Button('SDM')
-                  .height(30)
-                  .fontSize(11)
-                  .fontColor(this.palette.primary)
-                  .backgroundColor(this.palette.primaryContainer)
-                  .borderRadius(8)
-                  .padding({ left: 8, right: 8 })
-                  .onClick(() => {
+                  }
+                })
+                IconAction({
+                  glyph: $r('sys.symbol.doc_text_badge_arrow_up'), label: t('导出 SDM', 'Export SDM', this.lang),
+                  hitSize: 40, tint: this.palette.onSurfaceMuted, onPress: () => {
                     const list = this.getBoardsInFolder(f.uid).map((b: BoardWithSavedGame): string => b.board.initialBoard)
                     this.onExportFolderSdm(f.name, boardsToSdm(list))
-                  })
-
-                Button('✕')
-                  .width(30)
-                  .height(30)
-                  .fontSize(12)
-                  .fontColor(this.palette.error)
-                  .backgroundColor(this.palette.errorContainer)
-                  .borderRadius(8)
-                  .onClick(() => {
-                    this.confirmDeleteFolderUid = f.uid
-                  })
+                  }
+                })
+                IconAction({
+                  glyph: $r('sys.symbol.trash'), label: t('删除文件夹', 'Delete folder', this.lang),
+                  hitSize: 40, tint: this.palette.error, onPress: () => { this.confirmDeleteFolderUid = f.uid }
+                })
               }
               .width('100%')
               .padding(12)
@@ -371,8 +367,7 @@ export struct FoldersView {
                   ? this.palette.primaryContainer
                   : this.palette.surfaceCard
               )
-              .borderRadius(14)
-              .border({ width: 1, color: this.palette.outlineSoft })
+              .borderRadius(20)
               .onClick(() => {
                 this.selectedFolderUid = f.uid
                 this.selectionMode = false
@@ -391,51 +386,51 @@ export struct FoldersView {
   }
 
   @Builder
-  private buildExploreFolderPane(folder: Folder) {
+  private buildExploreFolderPane() {
     Column({ space: 10 }) {
       Row({ space: 8 }) {
-        Text(folder.name)
-          .fontSize(16)
+        Text(this.selectionMode ? String(this.selectedBoardUids.length) : (this.activeFolder()?.name ?? ''))
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor(this.palette.onSurface)
           .layoutWeight(1)
 
         if (this.selectionMode) {
           Button(t('全选', 'All', this.lang))
-            .height(32)
+            .height(40)
             .fontSize(12)
             .fontColor(this.palette.onSurface)
             .backgroundColor(this.palette.surfaceLow)
-            .borderRadius(8)
+            .borderRadius(20)
             .padding({ left: 8, right: 8 })
             .onClick(() => {
-              const all = this.getBoardsInFolder(folder.uid).map((b: BoardWithSavedGame): number => b.board.uid)
+              const all = this.getBoardsInFolder(this.activeFolder()?.uid ?? -1).map((b: BoardWithSavedGame): number => b.board.uid)
               this.selectedBoardUids = this.selectedBoardUids.length === all.length ? [] : all
             })
           Button(t('移动', 'Move', this.lang))
-            .height(32)
+            .height(40)
             .fontSize(12)
             .fontColor(this.palette.onPrimaryContainer)
             .backgroundColor(this.palette.primaryContainer)
-            .borderRadius(8)
+            .borderRadius(20)
             .padding({ left: 8, right: 8 })
             .enabled(this.selectedBoardUids.length > 0 && this.folders.length > 1)
             .onClick(() => { this.showMoveDialog = true })
           Button(t('删除', 'Delete', this.lang))
-            .height(32)
+            .height(40)
             .fontSize(12)
             .fontColor(this.palette.error)
             .backgroundColor(this.palette.errorContainer)
-            .borderRadius(8)
+            .borderRadius(20)
             .padding({ left: 8, right: 8 })
             .enabled(this.selectedBoardUids.length > 0)
             .onClick(() => { this.confirmDeleteSelected = true })
           Button(t('取消', 'Done', this.lang))
-            .height(32)
+            .height(40)
             .fontSize(12)
             .fontColor(this.palette.onSurface)
             .backgroundColor(this.palette.surfaceLow)
-            .borderRadius(8)
+            .borderRadius(20)
             .padding({ left: 8, right: 8 })
             .onClick(() => {
               this.selectionMode = false
@@ -443,26 +438,26 @@ export struct FoldersView {
             })
         } else {
           Button(t('多选', 'Select', this.lang))
-            .height(32)
+            .height(40)
             .fontSize(12)
             .fontColor(this.palette.onSurface)
             .backgroundColor(this.palette.surfaceLow)
-            .borderRadius(8)
+            .borderRadius(20)
             .padding({ left: 10, right: 10 })
             .onClick(() => { this.selectionMode = true })
           Button(t('+ 添加题目', '+ Add', this.lang))
-            .height(32)
+            .height(40)
             .fontSize(12)
             .fontColor(this.palette.onPrimary)
             .backgroundColor(this.palette.primary)
-            .borderRadius(8)
+            .borderRadius(20)
             .padding({ left: 12, right: 12 })
             .onClick(() => { this.showAddSheet = true })
         }
       }
       .width('100%')
 
-      if (this.getBoardsInFolder(folder.uid).length === 0) {
+      if (this.getBoardsInFolder(this.activeFolder()?.uid ?? -1).length === 0) {
         Column({ space: 10 }) {
           Text(t('此文件夹暂无题目', 'No puzzles in this folder yet', this.lang))
             .fontSize(14)
@@ -480,13 +475,13 @@ export struct FoldersView {
         .justifyContent(FlexAlign.Center)
       } else {
         List({ space: 10 }) {
-          ForEach(this.getBoardsInFolder(folder.uid), (item: BoardWithSavedGame) => {
+          ForEach(this.getBoardsInFolder(this.activeFolder()?.uid ?? -1), (item: BoardWithSavedGame) => {
             ListItem() {
               Row({ space: 12 }) {
                 if (this.selectionMode) {
-                  Text(this.selectedBoardUids.includes(item.board.uid) ? '☑' : '☐')
-                    .fontSize(20)
-                    .fontColor(this.palette.primary)
+                  SymbolGlyph(this.selectedBoardUids.includes(item.board.uid) ?
+                    $r('sys.symbol.checkmark_circle_fill') : $r('sys.symbol.circle'))
+                    .fontSize(20).fontColor([this.palette.primary])
                 }
                 BoardPreview({
                   boardString: item.savedGame ? item.savedGame.currentBoard : item.board.initialBoard,
@@ -503,30 +498,32 @@ export struct FoldersView {
                     .fontColor(this.palette.onSurface)
                   Text(
                     item.savedGame
-                      ? `⏱ ${formatDurationSec(item.savedGame.timerSec)}`
+                      ? `${formatDurationSec(item.savedGame.timerSec)}`
                       : t('尚未开始', 'Not started', this.lang)
                   )
                     .fontSize(12)
                     .fontColor(this.palette.onSurfaceMuted)
-                  Row({ space: 8 }) {
+                  if (!this.selectionMode) {
+                    Row({ space: 8 }) {
                     Button(item.savedGame ? t('继续', 'Resume', this.lang) : t('开始', 'Play', this.lang))
-                      .height(30)
+                      .height(40)
                       .fontSize(12)
                       .fontColor(this.palette.onPrimary)
                       .backgroundColor(this.palette.primary)
-                      .borderRadius(8)
+                      .borderRadius(20)
                       .padding({ left: 12, right: 12 })
                       .onClick(() => { this.onPlayBoard(item.board.uid) })
 
                     if (!item.savedGame) {
                       Button(t('编辑', 'Edit', this.lang))
-                        .height(30)
+                        .height(40)
                         .fontSize(12)
                         .fontColor(this.palette.onSurface)
                         .backgroundColor(this.palette.surfaceLow)
-                        .borderRadius(8)
+                        .borderRadius(20)
                         .padding({ left: 10, right: 10 })
                         .onClick(() => { this.openCreator(item) })
+                    }
                     }
                   }
                 }
@@ -536,7 +533,7 @@ export struct FoldersView {
               .width('100%')
               .padding(12)
               .backgroundColor(this.palette.surfaceCard)
-              .borderRadius(14)
+              .borderRadius(20)
               .border({
                 width: this.selectedBoardUids.includes(item.board.uid) ? 1.5 : 1,
                 color: this.selectedBoardUids.includes(item.board.uid) ? this.palette.primary : this.palette.outlineSoft
@@ -564,20 +561,14 @@ export struct FoldersView {
       Scroll() {
         Column({ space: 12 }) {
           Row({ space: 10 }) {
-            Button('←')
-              .width(36)
-              .height(36)
-              .fontColor(this.palette.onSurface)
-              .backgroundColor(this.palette.surfaceCard)
-              .borderRadius(18)
-              .onClick(() => { this.showCreator = false })
+            IconAction({ label: t('返回', 'Back', this.lang), tint: this.palette.onSurface, onPress: () => { this.showCreator = false } })
             Text(this.editBoardUid > 0 ? t('编辑数独', 'Edit Puzzle', this.lang) : t('自建数独', 'Create Sudoku', this.lang))
               .fontSize(17)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.palette.onSurface)
               .layoutWeight(1)
             Button(t('粘贴串', 'String', this.lang))
-              .height(34)
+              .height(40)
               .fontSize(12)
               .fontColor(this.palette.onSurface)
               .backgroundColor(this.palette.surfaceCard)
@@ -585,7 +576,7 @@ export struct FoldersView {
               .padding({ left: 10, right: 10 })
               .onClick(() => { this.showCreatorStringDialog = true })
             Button(t('保存', 'Save', this.lang))
-              .height(34)
+              .height(40)
               .fontSize(12)
               .fontColor(this.palette.onPrimary)
               .backgroundColor(this.palette.primary)
@@ -600,7 +591,7 @@ export struct FoldersView {
             ForEach(CLASSIC_GAME_TYPES, (gt: GameType) => {
               Text(gameTypeLabel(gt, this.lang))
                 .layoutWeight(1)
-                .height(34)
+                .height(40)
                 .textAlign(TextAlign.Center)
                 .fontSize(12)
                 .fontColor(this.creatorType === gt ? this.palette.onPrimary : this.palette.onSurface)
@@ -616,9 +607,9 @@ export struct FoldersView {
             ForEach(ALL_FILTER_DIFFICULTIES, (d: GameDifficulty) => {
               Text(difficultyLabel(d, this.lang))
                 .layoutWeight(1)
-                .height(32)
+                .height(40)
                 .textAlign(TextAlign.Center)
-                .fontSize(11)
+                .fontSize(12)
                 .fontColor(this.creatorDiff === d ? this.palette.onPrimary : this.palette.onSurface)
                 .backgroundColor(this.creatorDiff === d ? this.palette.primary : this.palette.surfaceLow)
                 .borderRadius(9)
@@ -670,12 +661,11 @@ export struct FoldersView {
                   .fontColor(this.palette.onSurface)
                   .backgroundColor(this.palette.surfaceCard)
                   .borderRadius(10)
-                  .border({ width: 1, color: this.palette.outlineSoft })
                   .onClick(() => { this.setCreatorDigit(d) })
               },
               (d: number) => `cdig_${d}`
             )
-            Button('⌫')
+            Button(t('擦除', 'Erase', this.lang))
               .width(56)
               .height(44)
               .margin(4)
@@ -688,25 +678,23 @@ export struct FoldersView {
           .width('100%')
 
           Row({ space: 10 }) {
-            Button(t('↶ 撤销', '↶ Undo', this.lang))
+            Button(t('撤销', 'Undo', this.lang))
               .layoutWeight(1)
               .height(40)
               .fontSize(13)
               .fontColor(this.palette.onSurface)
               .backgroundColor(this.palette.surfaceCard)
               .borderRadius(10)
-              .border({ width: 1, color: this.palette.outlineSoft })
               .enabled(this.creatorHistoryIdx > 0)
               .opacity(this.creatorHistoryIdx > 0 ? 1.0 : 0.4)
               .onClick(() => { this.creatorUndo() })
-            Button(t('↷ 重做', '↷ Redo', this.lang))
+            Button(t('重做', 'Redo', this.lang))
               .layoutWeight(1)
               .height(40)
               .fontSize(13)
               .fontColor(this.palette.onSurface)
               .backgroundColor(this.palette.surfaceCard)
               .borderRadius(10)
-              .border({ width: 1, color: this.palette.outlineSoft })
               .enabled(this.creatorHistoryIdx < this.creatorHistory.length - 1)
               .opacity(this.creatorHistoryIdx < this.creatorHistory.length - 1 ? 1.0 : 0.4)
               .onClick(() => { this.creatorRedo() })
@@ -723,13 +711,14 @@ export struct FoldersView {
 
       if (this.showCreatorStringDialog) {
         Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.showCreatorStringDialog = false })
+          Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => { this.showCreatorStringDialog = false })
           Column({ space: 12 }) {
             Text(t('从字符串导入盘面', 'Set From Puzzle String', this.lang))
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.palette.onSurface)
             TextInput({ placeholder: t('粘贴 36 / 81 / 144 位数字串', 'Paste 36 / 81 / 144-char puzzle', this.lang), text: this.creatorStringInput })
+              .fontColor(this.palette.onSurface).placeholderColor(this.palette.onSurfaceMuted).caretColor(this.palette.primary)
               .onChange((val: string) => { this.creatorStringInput = val })
               .backgroundColor(this.palette.surfaceLow)
               .borderRadius(10)
@@ -766,7 +755,7 @@ export struct FoldersView {
           .constraintSize({ maxWidth: 400 })
           .padding(18)
           .backgroundColor(this.palette.surfaceCard)
-          .borderRadius(16)
+          .borderRadius(22)
         }
         .width('100%')
         .height('100%')
@@ -782,20 +771,14 @@ export struct FoldersView {
       Column().width('100%').height('100%').backgroundColor(this.palette.background)
       Column({ space: 12 }) {
         Row({ space: 10 }) {
-          Button('←')
-            .width(36)
-            .height(36)
-            .fontColor(this.palette.onSurface)
-            .backgroundColor(this.palette.surfaceCard)
-            .borderRadius(18)
-            .onClick(() => { this.showImportPreview = false })
+          IconAction({ label: t('返回', 'Back', this.lang), tint: this.palette.onSurface, onPress: () => { this.showImportPreview = false } })
           Text(t(`导入 ${this.importBoardsList.length} 道题目`, `Import ${this.importBoardsList.length} Puzzles`, this.lang))
             .fontSize(17)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.palette.onSurface)
             .layoutWeight(1)
           Button(t('导入', 'Import', this.lang))
-            .height(34)
+            .height(40)
             .fontColor(this.palette.onPrimary)
             .backgroundColor(this.palette.primary)
             .borderRadius(999)
@@ -817,6 +800,7 @@ export struct FoldersView {
 
         if (!this.activeFolder()) {
           TextInput({ placeholder: t('新建文件夹名称', 'New folder name', this.lang), text: this.importNewFolderName })
+            .fontColor(this.palette.onSurface).placeholderColor(this.palette.onSurfaceMuted).caretColor(this.palette.primary)
             .onChange((val: string) => { this.importNewFolderName = val })
             .backgroundColor(this.palette.surfaceCard)
             .borderRadius(10)
@@ -826,9 +810,9 @@ export struct FoldersView {
           ForEach(ALL_FILTER_DIFFICULTIES, (d: GameDifficulty) => {
             Text(difficultyLabel(d, this.lang))
               .layoutWeight(1)
-              .height(32)
+              .height(40)
               .textAlign(TextAlign.Center)
-              .fontSize(11)
+              .fontSize(12)
               .fontColor(this.importDiff === d ? this.palette.onPrimary : this.palette.onSurface)
               .backgroundColor(this.importDiff === d ? this.palette.primary : this.palette.surfaceLow)
               .borderRadius(9)
@@ -849,7 +833,7 @@ export struct FoldersView {
                   themeKey: `${this.palette.primary}_${this.palette.isDark}`,
                   palette: this.palette
                 })
-                Text(`#${idx + 1}`).fontSize(11).fontColor(this.palette.onSurfaceMuted)
+                Text(`#${idx + 1}`).fontSize(12).fontColor(this.palette.onSurfaceMuted)
               }
               .padding(6)
               .margin(4)
@@ -878,80 +862,78 @@ export struct FoldersView {
     publishBoardPaint('folders', paint)
   }
 
+  private handleBack(overlayOnly: boolean): boolean {
+    if (this.batchBusy || (overlayOnly && (this.showCreator || this.showImportPreview))) return true
+    if (this.showCreatorStringDialog) this.showCreatorStringDialog = false
+    else if (this.showCreator) this.showCreator = false
+    else if (this.showImportPreview) this.showImportPreview = false
+    else if (this.showCreateFolderDialog) this.showCreateFolderDialog = false
+    else if (this.showBatchGenDialog) this.showBatchGenDialog = false
+    else if (this.showAddSheet) this.showAddSheet = false
+    else if (this.showHelpDialog) this.showHelpDialog = false
+    else if (this.showMoveDialog) this.showMoveDialog = false
+    else if (this.confirmDeleteFolderUid > 0) this.confirmDeleteFolderUid = -1
+    else if (this.confirmDeleteSelected) this.confirmDeleteSelected = false
+    else if (this.selectionMode) {
+      this.selectionMode = false
+      this.selectedBoardUids = []
+    } else if (!overlayOnly && !this.layout.useMasterDetail && this.selectedFolderUid > 0) {
+      this.selectedFolderUid = -1
+    } else return false
+    return true
+  }
+
+  @Builder
+  private folderHeader() {
+    Row({ space: 4 }) {
+      if (this.standalone || (!this.layout.useMasterDetail && this.selectedFolderUid > 0)) {
+        IconAction({
+          label: t('返回', 'Back', this.lang), tint: this.palette.onSurface,
+          onPress: () => { if (!this.handleBack(false)) this.onBack() }
+        })
+      }
+      Text(t('题库', 'Library', this.lang))
+        .fontSize(28).minFontSize(17).maxFontSize(28).maxLines(1)
+        .fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface).layoutWeight(1)
+      IconAction({
+        glyph: $r('sys.symbol.questionmark_circle'), label: t('帮助', 'Help', this.lang), tint: this.palette.onSurface,
+        onPress: () => { this.showHelpDialog = true }
+      })
+      IconAction({
+        glyph: $r('sys.symbol.square_and_arrow_down'), label: t('导入文件', 'Import', this.lang),
+        tint: this.palette.onSurface, onPress: async () => {
+          const text = await this.onPickImportFile()
+          if (text) this.openImportContent(text)
+        }
+      })
+      IconAction({
+        glyph: $r('sys.symbol.plus'), label: t('新建文件夹', 'Create folder', this.lang),
+        tint: this.palette.primary, fill: this.palette.primaryContainer,
+        onPress: () => {
+          this.renameFolderUid = -1
+          this.folderNameInput = ''
+          this.showCreateFolderDialog = true
+        }
+      })
+    }.width('100%').height(56)
+  }
+
   build() {
     Stack() {
       Column({ space: 10 }) {
-        Row({ space: 8 }) {
-          Button('←')
-            .width(38)
-            .height(38)
-            .fontSize(18)
-            .fontColor(this.palette.onSurface)
-            .backgroundColor(this.palette.surfaceCard)
-            .borderRadius(19)
-            .onClick(() => {
-              if (!this.layout.useMasterDetail && this.selectedFolderUid > 0) {
-                this.selectedFolderUid = -1
-                this.selectionMode = false
-                this.selectedBoardUids = []
-              } else {
-                this.onBack()
-              }
-            })
-
-          Text(t('题库与文件夹', 'Folders', this.lang))
-            .fontSize(18)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.palette.onSurface)
-            .layoutWeight(1)
-
-          Button('?')
-            .width(34)
-            .height(34)
-            .fontSize(14)
-            .fontColor(this.palette.onSurface)
-            .backgroundColor(this.palette.surfaceCard)
-            .borderRadius(17)
-            .onClick(() => { this.showHelpDialog = true })
-
-          Button(t('导入文件', 'Import', this.lang))
-            .height(34)
-            .fontSize(12)
-            .fontColor(this.palette.onSurface)
-            .backgroundColor(this.palette.surfaceCard)
-            .borderRadius(999)
-            .padding({ left: 12, right: 12 })
-            .onClick(async () => {
-              const text = await this.onPickImportFile()
-              if (text) this.openImportContent(text)
-            })
-
-          Button(t('+ 文件夹', '+ Folder', this.lang))
-            .height(34)
-            .fontSize(12)
-            .fontColor(this.palette.onPrimary)
-            .backgroundColor(this.palette.primary)
-            .borderRadius(999)
-            .padding({ left: 12, right: 12 })
-            .onClick(() => {
-              this.renameFolderUid = -1
-              this.folderNameInput = ''
-              this.showCreateFolderDialog = true
-            })
-        }
-        .width('100%')
+        this.folderHeader()
 
         if (this.layout.useMasterDetail) {
-          Row({ space: this.layout.hingeGapX > 0 ? this.layout.hingeGapX : 18 }) {
+          Row({ space: this.layout.paneGap }) {
             Column() {
               this.buildFolderListPane()
             }
-            .layoutWeight(1)
+            .width(this.layout.masterWidth)
             .height('100%')
 
             Column() {
               if (this.activeFolder()) {
-                this.buildExploreFolderPane(this.activeFolder()!)
+                this.buildExploreFolderPane()
               } else {
                 Column() {
                   Text(t('选择或新建文件夹', 'Select or create a folder', this.lang))
@@ -963,14 +945,14 @@ export struct FoldersView {
                 .justifyContent(FlexAlign.Center)
               }
             }
-            .layoutWeight(1.2)
+            .width(this.layout.detailWidth)
             .height('100%')
           }
           .width('100%')
           .layoutWeight(1)
         } else if (this.selectedFolderUid > 0 && this.activeFolder()) {
           Column() {
-            this.buildExploreFolderPane(this.activeFolder()!)
+            this.buildExploreFolderPane()
           }
           .width('100%')
           .layoutWeight(1)
@@ -986,13 +968,14 @@ export struct FoldersView {
       // Create / Rename folder dialog
       if (this.showCreateFolderDialog) {
         Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.showCreateFolderDialog = false })
+          Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => { this.showCreateFolderDialog = false })
           Column({ space: 12 }) {
             Text(this.renameFolderUid > 0 ? t('重命名文件夹', 'Rename Folder', this.lang) : t('新建文件夹', 'Create Folder', this.lang))
               .fontSize(17)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.palette.onSurface)
             TextInput({ placeholder: t('输入文件夹名称', 'Folder name', this.lang), text: this.folderNameInput })
+              .fontColor(this.palette.onSurface).placeholderColor(this.palette.onSurfaceMuted).caretColor(this.palette.primary)
               .onChange((val: string) => { this.folderNameInput = val })
               .backgroundColor(this.palette.surfaceLow)
               .borderRadius(10)
@@ -1024,7 +1007,7 @@ export struct FoldersView {
           .constraintSize({ maxWidth: 380 })
           .padding(20)
           .backgroundColor(this.palette.surfaceCard)
-          .borderRadius(16)
+          .borderRadius(22)
         }
         .width('100%')
         .height('100%')
@@ -1033,7 +1016,7 @@ export struct FoldersView {
       // Add to Folder sheet
       if (this.showAddSheet) {
         Stack({ alignContent: Alignment.Bottom }) {
-          Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.showAddSheet = false })
+          Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => { this.showAddSheet = false })
           Column({ space: 8 }) {
             Text(t('向题库添加题目', 'Add to Folder', this.lang))
               .fontSize(17)
@@ -1064,7 +1047,7 @@ export struct FoldersView {
           .constraintSize({ maxWidth: 500 })
           .padding(20)
           .backgroundColor(this.palette.surfaceCard)
-          .borderRadius({ topLeft: 20, topRight: 20 })
+          .borderRadius(24)
         }
         .width('100%')
         .height('100%')
@@ -1073,7 +1056,7 @@ export struct FoldersView {
       // Batch Generate Dialog
       if (this.showBatchGenDialog && this.activeFolder()) {
         Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => {
+          Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => {
             if (!this.batchBusy) this.showBatchGenDialog = false
           })
           Column({ space: 12 }) {
@@ -1087,7 +1070,7 @@ export struct FoldersView {
             Row({ space: 6 }) {
               ForEach(CLASSIC_GAME_TYPES, (gt: GameType) => {
                 Text(gameTypeLabel(gt, this.lang))
-                  .layoutWeight(1).height(34).textAlign(TextAlign.Center).fontSize(12)
+                  .layoutWeight(1).height(40).textAlign(TextAlign.Center).fontSize(12)
                   .fontColor(this.batchType === gt ? this.palette.onPrimary : this.palette.onSurface)
                   .backgroundColor(this.batchType === gt ? this.palette.primary : this.palette.surfaceLow)
                   .borderRadius(9)
@@ -1098,7 +1081,7 @@ export struct FoldersView {
             Row({ space: 6 }) {
               ForEach(PLAYABLE_DIFFICULTIES, (d: GameDifficulty) => {
                 Text(difficultyLabel(d, this.lang))
-                  .layoutWeight(1).height(34).textAlign(TextAlign.Center).fontSize(12)
+                  .layoutWeight(1).height(40).textAlign(TextAlign.Center).fontSize(12)
                   .fontColor(this.batchDiff === d ? this.palette.onPrimary : this.palette.onSurface)
                   .backgroundColor(this.batchDiff === d ? this.palette.primary : this.palette.surfaceLow)
                   .borderRadius(9)
@@ -1112,7 +1095,7 @@ export struct FoldersView {
                 .enabled(!this.batchBusy)
                 .onClick(() => { this.showBatchGenDialog = false })
               Button(this.batchBusy
-                ? t(`生成中 ${sharedUi.batchDone}/${sharedUi.batchTotal}`, `Generating ${sharedUi.batchDone}/${sharedUi.batchTotal}`, this.lang)
+                ? t(`生成中 ${this.batchDone}/${this.batchTotal}`, `Generating ${this.batchDone}/${this.batchTotal}`, this.lang)
                 : t('开始生成', 'Generate', this.lang))
                 .layoutWeight(1).fontColor(this.palette.onPrimary).backgroundColor(this.palette.primary)
                 .enabled(!this.batchBusy)
@@ -1130,7 +1113,7 @@ export struct FoldersView {
             }.width('100%')
           }
           .width('86%').constraintSize({ maxWidth: 420 }).padding(20)
-          .backgroundColor(this.palette.surfaceCard).borderRadius(16)
+          .backgroundColor(this.palette.surfaceCard).borderRadius(22)
         }
         .width('100%').height('100%')
       }
@@ -1138,10 +1121,12 @@ export struct FoldersView {
       // Move boards dialog
       if (this.showMoveDialog) {
         Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.showMoveDialog = false })
+          Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => { this.showMoveDialog = false })
           Column({ space: 10 }) {
             Text(t('移动到文件夹', 'Move to Folder', this.lang))
               .fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface)
+            Scroll() {
+              Column({ space: 8 }) {
             ForEach(this.folders, (f: Folder) => {
               Button(f.name)
                 .width('100%').height(40).fontColor(this.palette.onSurface).backgroundColor(this.palette.surfaceLow).borderRadius(10)
@@ -1152,9 +1137,11 @@ export struct FoldersView {
                   this.showMoveDialog = false
                 })
             }, (f: Folder) => `mv_${f.uid}`)
+              }.width('100%')
+            }.width('100%').constraintSize({ maxHeight: '55%' })
           }
           .width('82%').constraintSize({ maxWidth: 360 }).padding(20)
-          .backgroundColor(this.palette.surfaceCard).borderRadius(16)
+          .backgroundColor(this.palette.surfaceCard).borderRadius(22)
         }
         .width('100%').height('100%')
       }
@@ -1167,7 +1154,7 @@ export struct FoldersView {
       }
       if (this.confirmDeleteFolderUid > 0) {
         Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.confirmDeleteFolderUid = -1 })
+          Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => { this.confirmDeleteFolderUid = -1 })
           Column({ space: 12 }) {
             Text(t('确认删除文件夹？', 'Delete this folder?', this.lang))
               .fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface)
@@ -1178,7 +1165,7 @@ export struct FoldersView {
                 .layoutWeight(1).fontColor(this.palette.onSurface).backgroundColor(this.palette.surfaceLow)
                 .onClick(() => { this.confirmDeleteFolderUid = -1 })
               Button(t('删除', 'Delete', this.lang))
-                .layoutWeight(1).fontColor('#FFFFFF').backgroundColor(this.palette.error)
+                .layoutWeight(1).fontColor(this.palette.onError).backgroundColor(this.palette.error)
                 .onClick(() => {
                   const delId = this.confirmDeleteFolderUid
                   this.confirmDeleteFolderUid = -1
@@ -1188,13 +1175,13 @@ export struct FoldersView {
             }.width('100%')
           }
           .width('84%').constraintSize({ maxWidth: 360 }).padding(20)
-          .backgroundColor(this.palette.surfaceCard).borderRadius(16)
+          .backgroundColor(this.palette.surfaceCard).borderRadius(22)
         }
         .width('100%').height('100%')
       }
       if (this.confirmDeleteSelected) {
         Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.confirmDeleteSelected = false })
+          Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => { this.confirmDeleteSelected = false })
           Column({ space: 12 }) {
             Text(t(`删除已选 ${this.selectedBoardUids.length} 道题目？`, `Delete ${this.selectedBoardUids.length} selected puzzles?`, this.lang))
               .fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface)
@@ -1203,7 +1190,7 @@ export struct FoldersView {
                 .layoutWeight(1).fontColor(this.palette.onSurface).backgroundColor(this.palette.surfaceLow)
                 .onClick(() => { this.confirmDeleteSelected = false })
               Button(t('确认删除', 'Delete', this.lang))
-                .layoutWeight(1).fontColor('#FFFFFF').backgroundColor(this.palette.error)
+                .layoutWeight(1).fontColor(this.palette.onError).backgroundColor(this.palette.error)
                 .onClick(() => {
                   this.confirmDeleteSelected = false
                   this.onDeleteBoards(this.selectedBoardUids)
@@ -1213,13 +1200,13 @@ export struct FoldersView {
             }.width('100%')
           }
           .width('84%').constraintSize({ maxWidth: 360 }).padding(20)
-          .backgroundColor(this.palette.surfaceCard).borderRadius(16)
+          .backgroundColor(this.palette.surfaceCard).borderRadius(22)
         }
         .width('100%').height('100%')
       }
       if (this.showHelpDialog) {
         Stack({ alignContent: Alignment.Center }) {
-          Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.showHelpDialog = false })
+          Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => { this.showHelpDialog = false })
           Column({ space: 12 }) {
             Text(t('支持的题库文件格式', 'Supported File Formats', this.lang))
               .fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette.onSurface)
@@ -1234,7 +1221,7 @@ export struct FoldersView {
               .onClick(() => { this.showHelpDialog = false })
           }
           .width('86%').constraintSize({ maxWidth: 400 }).padding(20)
-          .backgroundColor(this.palette.surfaceCard).borderRadius(16)
+          .backgroundColor(this.palette.surfaceCard).borderRadius(22)
         }
         .width('100%').height('100%')
       }

@@ -14,7 +14,7 @@ export struct BoardPreview {
   @Prop @Watch('redraw') previewSize: number = 88
   @Prop @Watch('redraw') themeKey: string = ''
   @StorageProp('uiTick') @Watch('redraw') uiTick: number = 0
-  palette!: ThemePalette
+  @Prop palette: ThemePalette = sharedUi.palette
 
   private settings: RenderingContextSettings = new RenderingContextSettings(true)
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings)
@@ -26,9 +26,8 @@ export struct BoardPreview {
   }
 
   private draw(): void {
-    if (this.uiTick > 0) this.palette = sharedUi.palette
     const c = this.ctx
-    const pal = this.palette
+    const pal = this.uiTick > 0 ? sharedUi.palette : this.palette
     const dim = this.previewSize
     if (!pal || dim <= 0) return
 
@@ -89,7 +88,7 @@ export struct BoardPreview {
     }
 
     // Digits
-    const fontPx = Math.max(6, Math.floor(cellPx * 0.62))
+    const fontPx = Math.max(4, Math.round(this.getUIContext().vp2px(cellPx * 0.66)))
     c.textAlign = 'center'
     c.textBaseline = 'middle'
     for (let r = 0; r < size; r++) {
@@ -115,6 +114,7 @@ export struct BoardPreview {
       .height(this.previewSize)
       .borderRadius(8)
       .clip(true)
+      .onAreaChange(() => { this.redraw() })
       .onReady(() => {
         this.ready = true
         this.draw()

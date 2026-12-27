@@ -53,23 +53,23 @@ export function difficultyLabel(diff: GameDifficulty, lang: ResolvedLang): strin
 export function paletteStyleLabel(style: PaletteStyle, lang: ResolvedLang): string {
   switch (style) {
     case PaletteStyle.TonalSpot:
-      return t('柔和色阶 (TonalSpot)', 'TonalSpot', lang)
+      return t('柔和色阶', 'TonalSpot', lang)
     case PaletteStyle.Neutral:
-      return t('中性灰调 (Neutral)', 'Neutral', lang)
+      return t('中性灰调', 'Neutral', lang)
     case PaletteStyle.Vibrant:
-      return t('鲜明色彩 (Vibrant)', 'Vibrant', lang)
+      return t('鲜明色彩', 'Vibrant', lang)
     case PaletteStyle.Expressive:
-      return t('表现力 (Expressive)', 'Expressive', lang)
+      return t('表现力', 'Expressive', lang)
     case PaletteStyle.Rainbow:
-      return t('彩虹 (Rainbow)', 'Rainbow', lang)
+      return t('彩虹', 'Rainbow', lang)
     case PaletteStyle.FruitSalad:
-      return t('果盘 (FruitSalad)', 'FruitSalad', lang)
+      return t('果盘', 'FruitSalad', lang)
     case PaletteStyle.Monochrome:
-      return t('单色极简 (Monochrome)', 'Monochrome', lang)
+      return t('单色极简', 'Monochrome', lang)
     case PaletteStyle.Fidelity:
-      return t('忠实原色 (Fidelity)', 'Fidelity', lang)
+      return t('忠实原色', 'Fidelity', lang)
     case PaletteStyle.Content:
-      return t('内容适配 (Content)', 'Content', lang)
+      return t('内容适配', 'Content', lang)
     default:
       return 'TonalSpot'
   }

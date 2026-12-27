@@ -22,8 +22,8 @@ const VALID_HEART_BOARD: string =
 export struct WelcomeView {
   @Prop lang: ResolvedLang = 'zh'
   @StorageProp('uiTick') @Watch('onUiTick') uiTick: number = 0
-  layout!: AdaptiveLayoutPlan
-  palette!: ThemePalette
+  @State layout: AdaptiveLayoutPlan = sharedUi.layout
+  @State palette: ThemePalette = sharedUi.palette
   onStart: () => void = () => {}
   onOpenLanguage: () => void = () => {}
   onOpenBackup: () => void = () => {}
@@ -62,7 +62,7 @@ export struct WelcomeView {
     Column({ space: 14 }) {
       CeramicBoard({
         slotId: 'welcome',
-        boardSize: this.layout.useTwoColumnLobby ? 236 : 204,
+        boardSize: Math.min(this.layout.masterWidth, this.layout.useTwoColumnLobby ? 284 : 224),
         gridSize: 9,
         sectionHeight: 3,
         sectionWidth: 3,
@@ -95,8 +95,8 @@ export struct WelcomeView {
         .fontColor(this.palette.onSurface)
 
       Text(t(
-        '离线优先的桌游质感数独：支持经典与杀手数独、6×6 / 9×9 / 12×12、每日挑战、交互式教学与可选云端同步。',
-        'Calm, offline-first tabletop Sudoku with Classic & Killer boards, 6×6 / 9×9 / 12×12, daily challenges, interactive tutorials, and optional cloud sync.',
+        '经典与杀手数独，离线也能玩。每天一道新挑战。',
+        'Play Classic and Killer Sudoku offline. Try a new puzzle every day.',
         this.lang
       ))
         .fontSize(14)
@@ -110,45 +110,43 @@ export struct WelcomeView {
   @Builder
   private buildActions() {
     Column({ space: 12 }) {
-      Button(t('开始游戏', 'Start Playing', this.lang))
+      Button(t('开始游戏', 'Start playing', this.lang))
         .width('100%')
-        .height(50)
+        .height(54)
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor(this.palette.onPrimary)
         .backgroundColor(this.palette.primary)
-        .borderRadius(14)
+        .borderRadius(27)
         .onClick(() => { this.onStart() })
 
       Column({ space: 2 }) {
-        this.quickRow(t('应用语言', 'App Language', this.lang), '🌐', () => { this.onOpenLanguage() })
+        this.quickRow(t('应用语言', 'App Language', this.lang), $r('sys.symbol.worldclock'), () => { this.onOpenLanguage() })
         Divider().color(this.palette.outlineSoft).margin({ left: 16, right: 16 })
-        this.quickRow(t('从备份恢复', 'Restore Backup', this.lang), '📦', () => { this.onOpenBackup() })
+        this.quickRow(t('从备份恢复', 'Restore Backup', this.lang), $r('sys.symbol.archivebox'), () => { this.onOpenBackup() })
         Divider().color(this.palette.outlineSoft).margin({ left: 16, right: 16 })
-        this.quickRow(t('外观与玩法设置', 'Settings', this.lang), '⚙', () => { this.onOpenSettings() })
+        this.quickRow(t('外观与玩法设置', 'Settings', this.lang), $r('sys.symbol.gearshape'), () => { this.onOpenSettings() })
       }
       .width('100%')
       .backgroundColor(this.palette.surfaceCard)
-      .borderRadius(16)
-      .border({ width: 1, color: this.palette.outlineSoft })
+      .borderRadius(22)
+
     }
     .width('100%')
   }
 
   @Builder
-  private quickRow(label: string, icon: string, action: () => void) {
+  private quickRow(label: string, icon: Resource, action: () => void) {
     Row({ space: 12 }) {
-      Text(icon).fontSize(18)
+      SymbolGlyph(icon).fontSize(21).fontColor([this.palette.primary])
       Text(label)
         .fontSize(15)
         .fontColor(this.palette.onSurface)
         .layoutWeight(1)
-      Text('›')
-        .fontSize(18)
-        .fontColor(this.palette.onSurfaceMuted)
+      SymbolGlyph($r('sys.symbol.chevron_forward')).fontSize(15).fontColor([this.palette.onSurfaceMuted])
     }
     .width('100%')
-    .height(50)
+    .height(54)
     .padding({ left: 16, right: 16 })
     .onClick(action)
   }
@@ -157,21 +155,21 @@ export struct WelcomeView {
     Scroll() {
       Column() {
         if (this.layout.useTwoColumnLobby) {
-          Row({ space: 32 }) {
+          Row({ space: this.layout.paneGap }) {
             Column() {
               this.buildHero()
             }
-            .layoutWeight(1)
+            .width(this.layout.masterWidth)
             .alignItems(HorizontalAlign.Center)
 
             Column() {
               this.buildActions()
             }
-            .layoutWeight(1)
+            .width(this.layout.detailWidth)
             .justifyContent(FlexAlign.Center)
           }
           .width('100%')
-          .constraintSize({ maxWidth: 880 })
+          .constraintSize({ maxWidth: this.layout.contentMaxWidth - 2 * this.layout.pagePaddingH })
           .alignItems(VerticalAlign.Center)
         } else {
           Column({ space: 24 }) {

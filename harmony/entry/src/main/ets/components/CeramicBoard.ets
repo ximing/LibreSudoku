@@ -7,19 +7,19 @@ import {
   Note
 } from '../core/Types'
 import { hexWithAlpha, ThemePalette } from '../theme/Palette'
-import { boardPaint } from '../ui/LiveModel'
+import { boardPaint, sharedUi } from '../ui/LiveModel'
 
 /**
- * High-craft Ceramic Tabletop Sudoku Board rendered via ArkUI Canvas.
+ * Sudoku board rendered via ArkUI Canvas.
  * Supports 6x6, 9x9, 12x12 Classic & Killer cages, notes sub-grid, alternating box shading,
  * cross highlight, position lines, identical-digit highlight, smart-hint highlight,
- * error shake, cell pop, row/col/box completion wave shimmer, pause veil, and 12x12 pinch-zoom/pan.
+ * error shake, cell pop, row/col/box completion wave shimmer, pause veil, and pinch-to-zoom on dense boards.
  */
 @Component
 export struct CeramicBoard {
   @Prop slotId: string = ''
   @StorageProp('uiTick') @Watch('redraw') uiTick: number = 0
-  @Prop @Watch('redraw') boardSize: number = 320
+  @Prop @Watch('resizeBoard') boardSize: number = 320
   @Prop @Watch('redraw') gridSize: number = 9
   @Prop @Watch('redraw') sectionHeight: number = 3
   @Prop @Watch('redraw') sectionWidth: number = 3
@@ -37,7 +37,7 @@ export struct CeramicBoard {
   @Prop @Watch('redraw') shimmerProgress: number = 0
   @Prop @Watch('redraw') shakeProgress: number = 0
   @Prop @Watch('redraw') popProgress: number = 0
-  @Prop zoomable: boolean = false
+  @Prop @Watch('resetZoom') zoomable: boolean = false
 
   grid: Cell[][] = []
   solvedValues: number[] = []
@@ -49,7 +49,7 @@ export struct CeramicBoard {
   shimmerOrigin: CellCoord | null = null
   shakeCell: CellCoord | null = null
   popCell: CellCoord | null = null
-  palette!: ThemePalette
+  @Prop palette: ThemePalette = sharedUi.palette
 
   onCellTap: (row: number, col: number) => void = () => {}
   onCellLongPress: (row: number, col: number) => void = () => {}
@@ -82,40 +82,49 @@ export struct CeramicBoard {
     this.shimmerOrigin = paint.shimmerOrigin
     this.shakeCell = paint.shakeCell
     this.popCell = paint.popCell
-    if (paint.palette) this.palette = paint.palette
     if (paint.zoomKey.length > 0 && paint.zoomKey !== this.lastZoomKey) {
       this.lastZoomKey = paint.zoomKey
-      this.zoomScale = 1
-      this.panX = 0
-      this.panY = 0
+      this.resetZoom()
     }
   }
 
+  // A resize can make a dense board readable at 1x. Reset the transform
+  // when pinch gestures are removed, or the zoomed edges become unreachable.
+  private resetZoom(): void {
+    this.zoomScale = 1
+    this.panX = 0
+    this.panY = 0
+  }
+
+  private resizeBoard(): void {
+    this.clampPan(this.panX, this.panY, this.zoomScale)
+    this.redraw()
+  }
+
   private redraw(): void {
-    this.applySlot()
     if (!this.canvasReady) return
     this.drawBoard()
   }
 
-  private innerBoardPx(): number {
-    return Math.max(120, this.boardSize - 12)
+  private innerBoardVp(): number {
+    return Math.max(120, this.boardSize - 4)
   }
 
   private hitCell(localX: number, localY: number): CellCoord | null {
-    const inner = this.innerBoardPx()
-    const cellPx = inner / this.gridSize
-    const col = Math.floor(localX / cellPx)
-    const row = Math.floor(localY / cellPx)
+    const inner = this.innerBoardVp()
+    const cellVp = inner / this.gridSize
+    const col = Math.floor(localX / cellVp)
+    const row = Math.floor(localY / cellVp)
     if (row < 0 || row >= this.gridSize || col < 0 || col >= this.gridSize) return null
     return { row, col }
   }
 
-  private digitFontPx(cellPx: number): number {
-    let base = cellPx * 0.56
-    if (this.fontSizeMode === BoardFontSize.Small) base = cellPx * 0.45
-    else if (this.fontSizeMode === BoardFontSize.Medium) base = cellPx * 0.56
-    else if (this.fontSizeMode === BoardFontSize.Large) base = cellPx * 0.68
-    return Math.max(10, Math.round(base))
+  private digitFontVp(cellVp: number): number {
+    let base = cellVp * (this.cages.length > 0 ? 0.54 : 0.61)
+    if (this.fontSizeMode === BoardFontSize.Small) base = cellVp * 0.45
+    else if (this.fontSizeMode === BoardFontSize.Medium) base = cellVp * 0.56
+    else if (this.fontSizeMode === BoardFontSize.Large) base = cellVp * 0.68
+    return Math.max(6, base)
   }
 
   private drawRoundedRect(
@@ -144,12 +153,12 @@ export struct CeramicBoard {
     this.applySlot()
     const c = this.ctx
     const size = this.gridSize
-    const dim = this.innerBoardPx()
-    const pal = this.palette
+    const dim = this.innerBoardVp()
+    const pal = boardPaint(this.slotId)?.palette ?? this.palette
     if (!pal || size <= 0 || dim <= 0) return
 
     c.clearRect(0, 0, dim, dim)
-    const cellPx = dim / size
+    const cellVp = dim / size
 
     c.save()
     this.drawRoundedRect(c, 0, 0, dim, dim, 12)
@@ -168,11 +177,11 @@ export struct CeramicBoard {
         if (useCross) {
           if ((boxRow + boxCol) % 2 === 0) {
             c.fillStyle = pal.boardPeer
-            c.fillRect(bc * cellPx, br * cellPx, this.sectionWidth * cellPx, this.sectionHeight * cellPx)
+            c.fillRect(bc * cellVp, br * cellVp, this.sectionWidth * cellVp, this.sectionHeight * cellVp)
           }
         } else if ((boxRow + boxCol) % 2 === 1) {
           c.fillStyle = pal.boardAltBox
-          c.fillRect(bc * cellPx, br * cellPx, this.sectionWidth * cellPx, this.sectionHeight * cellPx)
+          c.fillRect(bc * cellVp, br * cellVp, this.sectionWidth * cellVp, this.sectionHeight * cellVp)
         }
       }
     }
@@ -205,7 +214,7 @@ export struct CeramicBoard {
             Math.floor(r / this.sectionHeight) === selBoxR &&
             Math.floor(col / this.sectionWidth) === selBoxC
           if (r === this.selectedRow || col === this.selectedCol || sameBox) {
-            c.fillRect(col * cellPx, r * cellPx, cellPx, cellPx)
+            c.fillRect(col * cellVp, r * cellVp, cellVp, cellVp)
           }
         }
       }
@@ -215,25 +224,25 @@ export struct CeramicBoard {
     for (let r = 0; r < this.grid.length; r++) {
       for (let col = 0; col < this.grid[r].length; col++) {
         const cell = this.grid[r][col]
-        const x = col * cellPx
-        const y = r * cellPx
+        const x = col * cellVp
+        const y = r * cellVp
         const isSelected = r === this.selectedRow && col === this.selectedCol
 
         if (this.highlightIdentical && activeDigit > 0 && cell.value === activeDigit) {
           c.fillStyle = pal.boardSameDigit
-          c.fillRect(x, y, cellPx, cellPx)
+          c.fillRect(x, y, cellVp, cellVp)
         }
         if (hintSet.has(r * size + col)) {
           c.fillStyle = pal.boardHint
-          c.fillRect(x, y, cellPx, cellPx)
+          c.fillRect(x, y, cellVp, cellVp)
         }
         if (cell.error && !this.showSolution) {
           c.fillStyle = pal.boardErrorBg
-          c.fillRect(x, y, cellPx, cellPx)
+          c.fillRect(x, y, cellVp, cellVp)
         }
-        if (isSelected) {
+        if (isSelected && (!cell.error || this.showSolution)) {
           c.fillStyle = pal.boardSelected
-          c.fillRect(x, y, cellPx, cellPx)
+          c.fillRect(x, y, cellVp, cellVp)
         }
       }
     }
@@ -255,32 +264,32 @@ export struct CeramicBoard {
         if (localPhase > 0 && localPhase < 1) {
           const intensity = Math.sin(localPhase * Math.PI)
           c.fillStyle = hexWithAlpha(pal.primary, 0.34 * intensity)
-          c.fillRect(sc.col * cellPx, sc.row * cellPx, cellPx, cellPx)
+          c.fillRect(sc.col * cellVp, sc.row * cellVp, cellVp, cellVp)
           c.strokeStyle = hexWithAlpha(pal.primary, 0.72 * intensity)
           c.lineWidth = 1.4
-          c.strokeRect(sc.col * cellPx + 1, sc.row * cellPx + 1, cellPx - 2, cellPx - 2)
+          c.strokeRect(sc.col * cellVp + 1, sc.row * cellVp + 1, cellVp - 2, cellVp - 2)
         }
       }
     }
 
     // 6. Killer Sudoku dashed cages & corner sum labels
     if (this.cages.length > 0 && !this.paused) {
-      this.drawKillerCages(c, cellPx, pal)
+      this.drawKillerCages(c, cellVp, pal)
     }
 
     // 7. Grid lines (thin inner, thick box dividers)
     c.strokeStyle = pal.boardThinLine
-    c.lineWidth = 0.8
+    c.lineWidth = 0.65
     for (let i = 1; i < size; i++) {
       if (i % this.sectionWidth !== 0) {
-        const x = i * cellPx
+        const x = i * cellVp
         c.beginPath()
         c.moveTo(x, 0)
         c.lineTo(x, dim)
         c.stroke()
       }
       if (i % this.sectionHeight !== 0) {
-        const y = i * cellPx
+        const y = i * cellVp
         c.beginPath()
         c.moveTo(0, y)
         c.lineTo(dim, y)
@@ -289,16 +298,16 @@ export struct CeramicBoard {
     }
 
     c.strokeStyle = pal.boardThickLine
-    c.lineWidth = 2.0
+    c.lineWidth = 1.6
     for (let xIdx = this.sectionWidth; xIdx < size; xIdx += this.sectionWidth) {
-      const x = xIdx * cellPx
+      const x = xIdx * cellVp
       c.beginPath()
       c.moveTo(x, 0)
       c.lineTo(x, dim)
       c.stroke()
     }
     for (let yIdx = this.sectionHeight; yIdx < size; yIdx += this.sectionHeight) {
-      const y = yIdx * cellPx
+      const y = yIdx * cellVp
       c.beginPath()
       c.moveTo(0, y)
       c.lineTo(dim, y)
@@ -310,26 +319,28 @@ export struct CeramicBoard {
       c.strokeStyle = pal.secondary
       c.lineWidth = 2.4
       c.strokeRect(
-        this.hintTarget.col * cellPx + 1.5,
-        this.hintTarget.row * cellPx + 1.5,
-        cellPx - 3,
-        cellPx - 3
+        this.hintTarget.col * cellVp + 1.5,
+        this.hintTarget.row * cellVp + 1.5,
+        cellVp - 3,
+        cellVp - 3
       )
     }
     if (this.selectedRow >= 0 && this.selectedCol >= 0) {
-      c.strokeStyle = pal.primary
+      c.strokeStyle = this.grid[this.selectedRow]?.[this.selectedCol]?.error && !this.showSolution ?
+        pal.boardErrorText : pal.primary
       c.lineWidth = 2.2
       c.strokeRect(
-        this.selectedCol * cellPx + 1.2,
-        this.selectedRow * cellPx + 1.2,
-        cellPx - 2.4,
-        cellPx - 2.4
+        this.selectedCol * cellVp + 1.2,
+        this.selectedRow * cellVp + 1.2,
+        cellVp - 2.4,
+        cellVp - 2.4
       )
     }
 
     // 9. Digits & Pencil Notes (hidden when paused)
     if (!this.paused) {
-      const fontPx = this.digitFontPx(cellPx)
+      // Canvas dimensions are vp but an explicit CSS px font is physical pixels.
+      const fontPx = Math.round(this.getUIContext().vp2px(this.digitFontVp(cellVp)))
       c.textAlign = 'center'
       c.textBaseline = 'middle'
 
@@ -342,8 +353,8 @@ export struct CeramicBoard {
               : cell.value
           if (displayVal <= 0) continue
 
-          const cx = col * cellPx + cellPx / 2
-          const cy = r * cellPx + cellPx / 2 + 1
+          const cx = col * cellVp + cellVp / 2
+          const cy = r * cellVp + cellVp / 2 + (this.cages.length > 0 ? cellVp * 0.075 : 0.5)
 
           let dx = 0
           if (
@@ -375,7 +386,7 @@ export struct CeramicBoard {
 
           if (cell.locked) {
             c.fillStyle = pal.boardLockedText
-            c.font = `700 ${fontPx}px sans-serif`
+            c.font = `600 ${fontPx}px sans-serif`
           } else if (cell.error && !this.showSolution) {
             c.fillStyle = pal.boardErrorText
             c.font = `600 ${fontPx}px sans-serif`
@@ -392,10 +403,10 @@ export struct CeramicBoard {
       if (this.showNotes && !this.showSolution && this.notes.length > 0) {
         const subCols = this.sectionWidth
         const subRows = Math.ceil(size / subCols)
-        const noteFont = Math.max(7, Math.floor(cellPx / (subRows + 0.9)))
-        const killerTopOffset = this.cages.length > 0 ? cellPx * 0.16 : 0
-        const usableH = cellPx - killerTopOffset - 2
-        const subW = (cellPx - 4) / subCols
+        const noteFont = Math.round(this.getUIContext().vp2px(cellVp / (subRows + 0.9)))
+        const killerTopOffset = this.cages.length > 0 ? cellVp * 0.24 : 0
+        const usableH = cellVp - killerTopOffset - 2
+        const subW = (cellVp - 4) / subCols
         const subH = usableH / subRows
 
         for (let i = 0; i < this.notes.length; i++) {
@@ -405,8 +416,8 @@ export struct CeramicBoard {
           const slot = n.value - 1
           const sr = Math.floor(slot / subCols)
           const sc = slot % subCols
-          const nx = n.col * cellPx + 2 + sc * subW + subW / 2
-          const ny = n.row * cellPx + killerTopOffset + 1 + sr * subH + subH / 2
+          const nx = n.col * cellVp + 2 + sc * subW + subW / 2
+          const ny = n.row * cellVp + killerTopOffset + 1 + sr * subH + subH / 2
 
           if (activeDigit > 0 && n.value === activeDigit) {
             c.fillStyle = hexWithAlpha(pal.primary, 0.28)
@@ -432,9 +443,10 @@ export struct CeramicBoard {
     c.stroke()
   }
 
-  private drawKillerCages(c: CanvasRenderingContext2D, cellPx: number, pal: ThemePalette): void {
-    const pad = Math.max(2.2, cellPx * 0.08)
-    const sumFont = Math.max(8, Math.floor(cellPx * 0.22))
+  private drawKillerCages(c: CanvasRenderingContext2D, cellVp: number, pal: ThemePalette): void {
+    const pad = Math.max(2.2, cellVp * 0.08)
+    const sumFont = Math.max(5, cellVp * 0.225)
+    const sumPixels = Math.round(this.getUIContext().vp2px(sumFont))
 
     c.save()
     c.strokeStyle = pal.boardCageLine
@@ -456,10 +468,10 @@ export struct CeramicBoard {
 
       for (let j = 0; j < cage.cells.length; j++) {
         const cell = cage.cells[j]
-        const x0 = cell.col * cellPx
-        const y0 = cell.row * cellPx
-        const x1 = x0 + cellPx
-        const y1 = y0 + cellPx
+        const x0 = cell.col * cellVp
+        const y0 = cell.row * cellVp
+        const x1 = x0 + cellVp
+        const y1 = y0 + cellVp
 
         const hasTop = memberSet.has(`${cell.row - 1},${cell.col}`)
         const hasBot = memberSet.has(`${cell.row + 1},${cell.col}`)
@@ -500,12 +512,12 @@ export struct CeramicBoard {
       // Draw cage sum in top-left cell corner
       c.save()
       c.setLineDash([])
-      const sx = topLeft.col * cellPx + pad + 1
-      const sy = topLeft.row * cellPx + pad + 1
+      const sx = topLeft.col * cellVp + pad + 1
+      const sy = topLeft.row * cellVp + pad + 1
       c.fillStyle = pal.boardCell
       c.fillRect(sx - 1, sy - 1, sumFont * 1.55, sumFont + 1)
       c.fillStyle = pal.boardCageLine
-      c.font = `700 ${sumFont}px sans-serif`
+      c.font = `600 ${sumPixels}px sans-serif`
       c.textAlign = 'left'
       c.textBaseline = 'top'
       c.fillText(`${cage.sum}`, sx, sy - 0.5)
@@ -515,7 +527,7 @@ export struct CeramicBoard {
   }
 
   private clampPan(nx: number, ny: number, scale: number): void {
-    const maxOffset = (this.innerBoardPx() * (scale - 1)) / 2
+    const maxOffset = (this.innerBoardVp() * (scale - 1)) / 2
     this.panX = Math.max(-maxOffset, Math.min(maxOffset, nx))
     this.panY = Math.max(-maxOffset, Math.min(maxOffset, ny))
   }
@@ -524,8 +536,9 @@ export struct CeramicBoard {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
         Canvas(this.ctx)
-          .width(this.innerBoardPx())
-          .height(this.innerBoardPx())
+          .width(this.innerBoardVp())
+          .height(this.innerBoardVp())
+          .onAreaChange(() => { this.redraw() })
           .onReady(() => {
             this.canvasReady = true
             this.drawBoard()
@@ -539,7 +552,7 @@ export struct CeramicBoard {
           .gesture(
             GestureGroup(
               GestureMode.Exclusive,
-              LongPressGesture({ duration: 360 })
+              LongPressGesture({ duration: 500 })
                 .onAction(() => {
                   const hit = this.hitCell(this.lastTouchX, this.lastTouchY)
                   if (hit) this.onCellLongPress(hit.row, hit.col)
@@ -592,30 +605,25 @@ export struct CeramicBoard {
         Button('1×')
           .fontSize(11)
           .fontWeight(FontWeight.Bold)
-          .height(26)
+          .width(40).height(40)
           .padding({ left: 10, right: 10 })
           .backgroundColor(this.palette.primaryContainer)
           .fontColor(this.palette.onPrimaryContainer)
-          .position({ x: this.boardSize - 46, y: 10 })
-          .onClick(() => {
-            this.zoomScale = 1.0
-            this.panX = 0
-            this.panY = 0
-          })
+          .position({ x: this.boardSize - 46, y: 6 })
+          .onClick(() => { this.resetZoom() })
       }
     }
     .width(this.boardSize)
     .height(this.boardSize)
-    .padding(6)
+    .padding(2)
     .clip(true)
     .backgroundColor(this.palette.boardFrame)
-    .borderRadius(18)
-    .border({ width: 1, color: this.palette.outlineSoft })
+    .borderRadius(14)
     .shadow({
-      radius: 14,
-      color: this.palette.isDark ? '#44000000' : '#1A000000',
+      radius: 12,
+      color: this.palette.isDark ? '#44000000' : '#0C112239',
       offsetX: 0,
-      offsetY: 5
+      offsetY: 3
     })
   }
 }

@@ -1,3 +1,5 @@
+import { IconAction } from '../components/Navigation'
+import { clearBackHandler, setBackHandler } from '../ui/BackHandler'
 import { BoardPreview } from '../components/BoardPreview'
 import { CeramicBoard } from '../components/CeramicBoard'
 import {
@@ -35,8 +37,8 @@ export struct HistoryView {
 
   @StorageProp('uiTick') @Watch('refreshHistory') uiTick: number = 0
   items: BoardWithSavedGame[] = []
-  layout!: AdaptiveLayoutPlan
-  palette!: ThemePalette
+  @State layout: AdaptiveLayoutPlan = sharedUi.layout
+  @State palette: ThemePalette = sharedUi.palette
 
   onBack: () => void = () => {}
   onContinueGame: (uid: number) => void = () => {}
@@ -57,10 +59,21 @@ export struct HistoryView {
   @State private exportInitial: boolean = false
   @State private exportEmptyChar: string = '.'
 
-  private visibleItems: BoardWithSavedGame[] = []
-  private listSelectedUid: number = -1
+  @State private visibleItems: BoardWithSavedGame[] = []
+  @State private listSelectedUid: number = -1
+
+  aboutToDisappear(): void {
+    clearBackHandler('history')
+  }
 
   aboutToAppear(): void {
+    setBackHandler('history', (overlayOnly: boolean): boolean => {
+      if (this.showFilterSheet) this.showFilterSheet = false
+      else if (this.showExportSheet) this.showExportSheet = false
+      else if (!overlayOnly && !this.layout.useMasterDetail && this.listSelectedUid > 0) this.selectedUid = -1
+      else return false
+      return true
+    })
     if (this.initialSelectedUid > 0) {
       this.selectedUid = this.initialSelectedUid
     }
@@ -102,27 +115,20 @@ export struct HistoryView {
       this.layout = sharedUi.layout
       this.palette = sharedUi.palette
     }
-    this.visibleItems = this.filteredItems()
-    this.listSelectedUid = -1
-    if (this.selectedUid > 0) {
-      for (let i = 0; i < this.visibleItems.length; i++) {
-        if (this.visibleItems[i].board.uid === this.selectedUid) {
-          this.listSelectedUid = this.selectedUid
-          break
-        }
-      }
-    }
-    if (this.listSelectedUid < 0 && this.layout.useMasterDetail && this.visibleItems.length > 0) {
-      this.listSelectedUid = this.visibleItems[0].board.uid
+    const visible = this.filteredItems()
+    this.visibleItems = visible
+    const uid = this.selectedUid
+    if (uid > 0 && visible.some((item: BoardWithSavedGame): boolean => item.board.uid === uid)) {
+      this.listSelectedUid = uid
+    } else {
+      this.listSelectedUid = this.layout.useMasterDetail && visible.length > 0 ? visible[0].board.uid : -1
     }
   }
 
   private selectedItem(): BoardWithSavedGame | null {
-    if (this.listSelectedUid <= 0) return null
-    for (let i = 0; i < this.visibleItems.length; i++) {
-      if (this.visibleItems[i].board.uid === this.listSelectedUid) return this.visibleItems[i]
-    }
-    return null
+    const uid = this.listSelectedUid
+    if (uid <= 0) return null
+    return this.visibleItems.find((item: BoardWithSavedGame): boolean => item.board.uid === uid) ?? null
   }
 
   private statusLabel(item: BoardWithSavedGame): string {
@@ -157,10 +163,10 @@ export struct HistoryView {
   }
 
   @Builder
-  private buildListPane(list: BoardWithSavedGame[]) {
-    if (list.length === 0) {
+  private buildListPane() {
+    if (this.visibleItems.length === 0) {
       Column({ space: 10 }) {
-        Text('🕘').fontSize(36)
+        SymbolGlyph($r('sys.symbol.clock')).fontSize(44).fontColor([this.palette.primary])
         Text(t('暂无符合条件的对局记录', 'No matching game history', this.lang))
           .fontSize(15)
           .fontColor(this.palette.onSurfaceMuted)
@@ -170,7 +176,7 @@ export struct HistoryView {
       .justifyContent(FlexAlign.Center)
     } else {
       List({ space: 10 }) {
-        ForEach(list, (item: BoardWithSavedGame) => {
+        ForEach(this.visibleItems, (item: BoardWithSavedGame) => {
           ListItem() {
             Row({ space: 12 }) {
               BoardPreview({
@@ -191,18 +197,18 @@ export struct HistoryView {
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                   Text(`#${item.board.uid}`)
-                    .fontSize(11)
+                    .fontSize(12)
                     .fontColor(this.palette.onSurfaceMuted)
                 }
                 .width('100%')
 
                 Row({ space: 8 }) {
-                  Text(`⏱ ${formatDurationSec(item.savedGame ? item.savedGame.timerSec : 0)}`)
+                  Text(`${formatDurationSec(item.savedGame ? item.savedGame.timerSec : 0)}`)
                     .fontSize(12)
                     .fontColor(this.palette.onSurfaceMuted)
                     .fontFeature('"tnum" 1')
                   Text(this.statusLabel(item))
-                    .fontSize(11)
+                    .fontSize(12)
                     .fontWeight(FontWeight.Medium)
                     .fontColor(item.savedGame?.canContinue ? this.palette.onPrimaryContainer : this.palette.onSurfaceMuted)
                     .padding({ left: 7, right: 7, top: 2, bottom: 2 })
@@ -211,7 +217,7 @@ export struct HistoryView {
                 }
 
                 Text(formatTimestamp(item.savedGame?.startedAt ?? item.savedGame?.lastPlayed ?? null, this.dateFormat, this.lang))
-                  .fontSize(11)
+                  .fontSize(12)
                   .fontColor(this.palette.onSurfaceMuted)
               }
               .layoutWeight(1)
@@ -224,8 +230,7 @@ export struct HistoryView {
                 ? this.palette.primaryContainer
                 : this.palette.surfaceCard
             )
-            .borderRadius(14)
-            .border({ width: 1, color: this.palette.outlineSoft })
+            .borderRadius(20)
             .onClick(() => {
               this.selectedUid = item.board.uid
               this.previewTab = 0
@@ -262,23 +267,31 @@ export struct HistoryView {
   }
 
   @Builder
+  private currentDetail() {
+    // A change of record also resets the detail scroll position and local board zoom.
+    ForEach(this.visibleItems.filter((record: BoardWithSavedGame): boolean => record.board.uid === this.listSelectedUid), (item: BoardWithSavedGame) => {
+      this.buildDetailPane(item)
+    }, (item: BoardWithSavedGame) => `detail_${item.board.uid}_${this.dataVersion}`)
+  }
+
+  @Builder
   private buildDetailPane(item: BoardWithSavedGame) {
     Scroll() {
       Column({ space: 14 }) {
         // Current vs Initial tabs
         Row({ space: 8 }) {
-          this.tabChip(t('当前局面', 'Current', this.lang), this.previewTab === 0, () => { this.previewTab = 0 })
-          this.tabChip(t('初始题目', 'Initial', this.lang), this.previewTab === 1, () => { this.previewTab = 1 })
+          this.tabChip(t('当前局面', 'Current', this.lang), () => this.previewTab === 0, () => { this.previewTab = 0 })
+          this.tabChip(t('初始题目', 'Initial', this.lang), () => this.previewTab === 1, () => { this.previewTab = 1 })
         }
         .width('100%')
 
         CeramicBoard({
           slotId: 'history',
-          boardSize: this.layout.useMasterDetail ? 268 : 252,
+          boardSize: Math.min(this.layout.detailWidth, 360),
           gridSize: getBoardSpec(item.board.type).size,
           sectionHeight: getBoardSpec(item.board.type).sectionHeight,
           sectionWidth: getBoardSpec(item.board.type).sectionWidth,
-          renderVersion: this.dataVersion * 100 + this.previewTab * 10 + (item.board.uid % 10) + this.uiTick,
+          renderVersion: this.previewTab + item.board.uid * 2 + this.uiTick,
           selectedRow: -1,
           selectedCol: -1,
           highlightDigit: 0,
@@ -315,8 +328,7 @@ export struct HistoryView {
         .width('100%')
         .padding(14)
         .backgroundColor(this.palette.surfaceCard)
-        .borderRadius(14)
-        .border({ width: 1, color: this.palette.outlineSoft })
+        .borderRadius(20)
 
         if (item.savedGame?.canContinue) {
           Button(t('继续对局', 'Continue Game', this.lang))
@@ -324,7 +336,7 @@ export struct HistoryView {
             .height(46)
             .fontColor(this.palette.onPrimary)
             .backgroundColor(this.palette.primary)
-            .borderRadius(12)
+            .borderRadius(22)
             .onClick(() => { this.onContinueGame(item.board.uid) })
         }
 
@@ -334,20 +346,28 @@ export struct HistoryView {
             .height(42)
             .fontColor(this.palette.onSurface)
             .backgroundColor(this.palette.surfaceCard)
-            .borderRadius(12)
-            .border({ width: 1, color: this.palette.outlineSoft })
+            .borderRadius(22)
             .onClick(() => { this.showExportSheet = true })
 
           Button(t('删除记录', 'Delete', this.lang))
             .layoutWeight(1)
             .height(42)
-            .fontColor(this.palette.error)
+            .fontColor(this.palette.onErrorContainer)
             .backgroundColor(this.palette.errorContainer)
-            .borderRadius(12)
+            .borderRadius(22)
             .onClick(() => {
-              const delUid = item.board.uid
-              this.selectedUid = -1
-              this.onDeleteGame(delUid)
+              this.getUIContext().showAlertDialog({
+                title: t('删除这局记录？', 'Delete this game?', this.lang),
+                message: t('棋盘和已保存的进度将一并删除。', 'This deletes the puzzle and its saved progress.', this.lang),
+                primaryButton: { value: t('取消', 'Cancel', this.lang), action: () => {} },
+                secondaryButton: {
+                  value: t('删除', 'Delete', this.lang),
+                  action: () => {
+                    this.selectedUid = -1
+                    this.onDeleteGame(item.board.uid)
+                  }
+                }
+              })
             })
         }
         .width('100%')
@@ -357,21 +377,21 @@ export struct HistoryView {
       .padding({ bottom: 20 })
     }
     .width('100%')
-    .height('100%')
+    .height('100%').align(Alignment.Top)
     .scrollBar(BarState.Off)
   }
 
   @Builder
-  private tabChip(label: string, active: boolean, onTap: () => void) {
+  private tabChip(label: string, active: () => boolean, onTap: () => void) {
     Text(label)
       .layoutWeight(1)
-      .height(36)
+      .height(40)
       .textAlign(TextAlign.Center)
-      .fontSize(13)
+      .fontSize(13).maxLines(1).minFontSize(10).maxFontSize(13)
       .fontWeight(FontWeight.Medium)
-      .fontColor(active ? this.palette.onPrimary : this.palette.onSurface)
-      .backgroundColor(active ? this.palette.primary : this.palette.surfaceLow)
-      .borderRadius(10)
+      .fontColor(active() ? this.palette.onPrimary : this.palette.onSurface)
+      .backgroundColor(active() ? this.palette.primary : this.palette.surfaceLow)
+      .borderRadius(20)
       .onClick(onTap)
   }
 
@@ -388,7 +408,7 @@ export struct HistoryView {
   @Builder
   private buildFilterOverlay() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.showFilterSheet = false })
+      Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => { this.showFilterSheet = false })
       Scroll() {
         Column({ space: 12 }) {
           Row() {
@@ -397,7 +417,7 @@ export struct HistoryView {
               .fontWeight(FontWeight.Bold)
               .fontColor(this.palette.onSurface)
             Blank()
-            Text(t('重置', 'Reset', this.lang))
+            Text(t('重置', 'Reset', this.lang)).height(40).constraintSize({ minWidth: 40 })
               .fontSize(13)
               .fontColor(this.palette.primary)
               .onClick(() => {
@@ -411,23 +431,23 @@ export struct HistoryView {
           .width('100%')
 
           Row({ space: 8 }) {
-            this.tabChip(t('降序', 'Desc', this.lang), !this.sortAsc, () => { this.sortAsc = false })
-            this.tabChip(t('升序', 'Asc', this.lang), this.sortAsc, () => { this.sortAsc = true })
+            this.tabChip(t('降序', 'Desc', this.lang), () => !this.sortAsc, () => { this.sortAsc = false })
+            this.tabChip(t('升序', 'Asc', this.lang), () => this.sortAsc, () => { this.sortAsc = true })
           }
           .width('100%')
 
           Row({ space: 6 }) {
-            this.tabChip(t('最近玩过', 'Played', this.lang), this.sortField === 'lastPlayed', () => { this.sortField = 'lastPlayed' })
-            this.tabChip(t('开始时间', 'Started', this.lang), this.sortField === 'startedAt', () => { this.sortField = 'startedAt' })
-            this.tabChip(t('用时', 'Timer', this.lang), this.sortField === 'timer', () => { this.sortField = 'timer' })
-            this.tabChip('ID', this.sortField === 'uid', () => { this.sortField = 'uid' })
+            this.tabChip(t('最近玩过', 'Played', this.lang), () => this.sortField === 'lastPlayed', () => { this.sortField = 'lastPlayed' })
+            this.tabChip(t('开始时间', 'Started', this.lang), () => this.sortField === 'startedAt', () => { this.sortField = 'startedAt' })
+            this.tabChip(t('用时', 'Timer', this.lang), () => this.sortField === 'timer', () => { this.sortField = 'timer' })
+            this.tabChip('ID', () => this.sortField === 'uid', () => { this.sortField = 'uid' })
           }
           .width('100%')
 
           Row({ space: 6 }) {
-            this.tabChip(t('全部', 'All', this.lang), this.stateFilter === 'all', () => { this.stateFilter = 'all' })
-            this.tabChip(t('进行中', 'In Progress', this.lang), this.stateFilter === 'inProgress', () => { this.stateFilter = 'inProgress' })
-            this.tabChip(t('已完成', 'Completed', this.lang), this.stateFilter === 'completed', () => { this.stateFilter = 'completed' })
+            this.tabChip(t('全部', 'All', this.lang), () => this.stateFilter === 'all', () => { this.stateFilter = 'all' })
+            this.tabChip(t('进行中', 'In Progress', this.lang), () => this.stateFilter === 'inProgress', () => { this.stateFilter = 'inProgress' })
+            this.tabChip(t('已完成', 'Completed', this.lang), () => this.stateFilter === 'completed', () => { this.stateFilter = 'completed' })
           }
           .width('100%')
 
@@ -437,7 +457,7 @@ export struct HistoryView {
               Text(difficultyLabel(d, this.lang))
                 .fontSize(12)
                 .fontColor(this.selectedDiffs.includes(d) ? this.palette.onPrimary : this.palette.onSurface)
-                .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                .padding({ left: 10, right: 10, top: 6, bottom: 6 }).constraintSize({ minHeight: 40, minWidth: 40 })
                 .margin({ right: 6, bottom: 6 })
                 .backgroundColor(this.selectedDiffs.includes(d) ? this.palette.primary : this.palette.surfaceLow)
                 .borderRadius(999)
@@ -452,7 +472,7 @@ export struct HistoryView {
               Text(gameTypeLabel(gt, this.lang))
                 .fontSize(12)
                 .fontColor(this.selectedTypes.includes(gt) ? this.palette.onPrimary : this.palette.onSurface)
-                .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                .padding({ left: 10, right: 10, top: 6, bottom: 6 }).constraintSize({ minHeight: 40, minWidth: 40 })
                 .margin({ right: 6, bottom: 6 })
                 .backgroundColor(this.selectedTypes.includes(gt) ? this.palette.primary : this.palette.surfaceLow)
                 .borderRadius(999)
@@ -466,7 +486,7 @@ export struct HistoryView {
             .height(42)
             .fontColor(this.palette.onPrimary)
             .backgroundColor(this.palette.primary)
-            .borderRadius(12)
+            .borderRadius(22)
             .onClick(() => { this.showFilterSheet = false })
         }
         .width('100%')
@@ -475,7 +495,7 @@ export struct HistoryView {
       .width('100%')
       .constraintSize({ maxWidth: 540, maxHeight: '75%' })
       .backgroundColor(this.palette.surfaceCard)
-      .borderRadius({ topLeft: 20, topRight: 20 })
+      .borderRadius(24)
     }
     .width('100%')
     .height('100%')
@@ -484,7 +504,7 @@ export struct HistoryView {
   @Builder
   private buildExportOverlay(item: BoardWithSavedGame) {
     Stack({ alignContent: Alignment.Bottom }) {
-      Column().width('100%').height('100%').backgroundColor('#66000000').onClick(() => { this.showExportSheet = false })
+      Column().width('100%').height('100%').backgroundColor(this.palette.dialogMask).onClick(() => { this.showExportSheet = false })
       Column({ space: 12 }) {
         Text(t('导出棋盘字符串', 'Export Board String', this.lang))
           .fontSize(17)
@@ -493,8 +513,8 @@ export struct HistoryView {
           .width('100%')
 
         Row({ space: 8 }) {
-          this.tabChip(t('当前局面', 'Current', this.lang), !this.exportInitial, () => { this.exportInitial = false })
-          this.tabChip(t('初始题目', 'Initial', this.lang), this.exportInitial, () => { this.exportInitial = true })
+          this.tabChip(t('当前局面', 'Current', this.lang), () => !this.exportInitial, () => { this.exportInitial = false })
+          this.tabChip(t('初始题目', 'Initial', this.lang), () => this.exportInitial, () => { this.exportInitial = true })
         }
         .width('100%')
 
@@ -503,13 +523,13 @@ export struct HistoryView {
           Blank()
           ForEach(EMPTY_SEPARATORS, (ch: string) => {
             Text(ch)
-              .width(34)
-              .height(32)
+              .width(40)
+              .height(40)
               .textAlign(TextAlign.Center)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.exportEmptyChar === ch ? this.palette.onPrimary : this.palette.onSurface)
               .backgroundColor(this.exportEmptyChar === ch ? this.palette.primary : this.palette.surfaceLow)
-              .borderRadius(8)
+              .borderRadius(20)
               .onClick(() => { this.exportEmptyChar = ch })
           }, (ch: string) => `sep_${ch}`)
         }
@@ -538,7 +558,7 @@ export struct HistoryView {
       .constraintSize({ maxWidth: 540 })
       .padding(20)
       .backgroundColor(this.palette.surfaceCard)
-      .borderRadius({ topLeft: 20, topRight: 20 })
+      .borderRadius(24)
     }
     .width('100%')
     .height('100%')
@@ -549,34 +569,27 @@ export struct HistoryView {
       Column({ space: 10 }) {
         // Top header
         Row({ space: 10 }) {
-          Button('←')
-            .width(38)
-            .height(38)
-            .fontSize(18)
-            .fontColor(this.palette.onSurface)
-            .backgroundColor(this.palette.surfaceCard)
-            .borderRadius(19)
-            .onClick(() => {
-              if (!this.layout.useMasterDetail && this.selectedUid > 0) {
-                this.selectedUid = -1
-              } else {
-                this.onBack()
-              }
-            })
+          IconAction({
+            label: t('返回', 'Back', this.lang), tint: this.palette.onSurface,
+            onPress: () => {
+              if (!this.layout.useMasterDetail && this.listSelectedUid > 0) this.selectedUid = -1
+              else this.onBack()
+            }
+          })
 
           Text(
-            !this.layout.useMasterDetail && this.selectedUid > 0
+            !this.layout.useMasterDetail && this.listSelectedUid > 0
               ? t('对局详情', 'Saved Game', this.lang)
               : t('对局历史', 'Games History', this.lang)
           )
-            .fontSize(18)
+            .fontSize(22).maxLines(1)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.palette.onSurface)
             .layoutWeight(1)
 
-          if (this.layout.useMasterDetail || this.selectedUid <= 0) {
+          if (this.layout.useMasterDetail || this.listSelectedUid <= 0) {
             Button(t('筛选', 'Filter', this.lang))
-              .height(36)
+              .height(40)
               .fontSize(13)
               .fontColor(this.palette.onPrimaryContainer)
               .backgroundColor(this.palette.primaryContainer)
@@ -588,16 +601,16 @@ export struct HistoryView {
         .width('100%')
 
         if (this.layout.useMasterDetail) {
-          Row({ space: this.layout.hingeGapX > 0 ? this.layout.hingeGapX : 18 }) {
+          Row({ space: this.layout.paneGap }) {
             Column() {
-              this.buildListPane(this.visibleItems)
+              this.buildListPane()
             }
-            .layoutWeight(1)
+            .width(this.layout.masterWidth)
             .height('100%')
 
             Column() {
               if (this.selectedItem()) {
-                this.buildDetailPane(this.selectedItem()!)
+                this.currentDetail()
               } else {
                 Column() {
                   Text(t('选择一局查看详情', 'Select a game to inspect', this.lang))
@@ -609,19 +622,19 @@ export struct HistoryView {
                 .justifyContent(FlexAlign.Center)
               }
             }
-            .layoutWeight(1)
+            .width(this.layout.detailWidth)
             .height('100%')
           }
           .width('100%')
           .layoutWeight(1)
-        } else if (this.selectedUid > 0 && this.selectedItem()) {
+        } else if (this.selectedItem()) {
           Column() {
-            this.buildDetailPane(this.selectedItem()!)
+            this.currentDetail()
           }
           .width('100%')
           .layoutWeight(1)
         } else {
-          this.buildListPane(this.visibleItems)
+          this.buildListPane()
         }
       }
       .width('100%')
