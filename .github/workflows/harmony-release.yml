@@ -1,0 +1,71 @@
+name: Build HarmonyOS Release HAP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'harmony/**'
+      - '.github/workflows/harmony-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: harmony
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Run HarmonyOS tests
+        run: node --import ./tests/ts-loader.mjs --test tests/*.test.mjs
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/deveco.zip
+          key: deveco-linux-x64-6.0.2.670-fed05c5a
+      - name: Verify and install Huawei Command Line Tools (API 22)
+        working-directory: ${{ runner.temp }}
+        run: |
+          if [[ ! -f deveco.zip ]]; then
+            # The catalog supplies only the URL. Pin the SDK digest independently.
+            catalog=https://raw.githubusercontent.com/hhtczengjing/ohos_command_line_tools/3e7426d2b9dc3e66dc4c2165bd46ce43e8db95cf/versions/6.0.2.670.json
+            url=$(curl -fsS --retry 3 --max-time 30 "$catalog" | jq -er '.platforms["linux-x64"].downloadUrl')
+            [[ "$url" == https://contentcenter-vali-drcn.dbankcdn.cn/*/commandline-tools-linux-x64-6.0.2.670.zip\?* ]]
+            echo "::add-mask::$url"
+            aria2c --no-conf --max-connection-per-server=8 --split=8 --min-split-size=16M \
+              --file-allocation=none --connect-timeout=30 --timeout=60 --max-tries=4 --retry-wait=5 \
+              --show-console-readout=false --download-result=hide --out=deveco.zip "$url"
+          fi
+          echo 'fed05c5a416427537217098a39988ef42e1c215a0153611729b76649b2c3e4ef  deveco.zip' | sha256sum --check
+          unzip -q deveco.zip -d deveco
+          cli="$RUNNER_TEMP/deveco/command-line-tools"
+          test -x "$cli/bin/hvigorw"
+          jq -e '(.data.apiVersion | tostring) == "22"' "$cli/sdk/default/sdk-pkg.json"
+
+      - name: Build unsigned release HAP
+        run: |
+          cli="$RUNNER_TEMP/deveco/command-line-tools"
+          export PATH="$cli/bin:$cli/tool/node/bin:$PATH"
+          DEVECO_SDK_HOME="$cli/sdk" HVIGORW="$cli/bin/hvigorw" BUILD_MODE=release bash scripts/build.sh
+          hap=entry/build/default/outputs/default/entry-default-unsigned.hap
+          unzip -p "$hap" module.json | jq -e '.app.bundleName == "plus.aimo.libresudoku"'
+          cp "$hap" "$RUNNER_TEMP/LibreSudoku-HarmonyOS-unsigned.hap"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LibreSudoku-HarmonyOS-unsigned
+          path: ${{ runner.temp }}/LibreSudoku-HarmonyOS-unsigned.hap
+          if-no-files-found: error
