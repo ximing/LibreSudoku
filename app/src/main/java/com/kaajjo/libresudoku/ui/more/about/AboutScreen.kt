@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
@@ -54,10 +53,10 @@ import com.kaajjo.libresudoku.core.TELEGRAM_CHANNEL
 import com.kaajjo.libresudoku.core.WEBLATE_ENGAGE
 import com.kaajjo.libresudoku.destinations.AboutLibrariesScreenDestination
 import com.kaajjo.libresudoku.ui.components.AnimatedNavigation
+import com.kaajjo.libresudoku.ui.components.SculptedGameEmblem
 import com.kaajjo.libresudoku.ui.theme.ColorUtils.harmonizeWithPrimary
 import com.kaajjo.libresudoku.ui.theme.icons.Bitcoin
 import com.kaajjo.libresudoku.ui.theme.icons.ExteraGram
-import com.kaajjo.libresudoku.ui.theme.icons.LibreSudokuIconAlt
 import com.kaajjo.libresudoku.ui.theme.icons.Mir
 import com.kaajjo.libresudoku.ui.theme.icons.Ton
 import com.kaajjo.libresudoku.ui.theme.icons.Usdt
@@ -95,21 +94,10 @@ fun AboutScreen(
                 .verticalScroll(rememberScrollState())
         ) {
 
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .align(Alignment.CenterHorizontally)
-            ) {
-                Icon(
-                    modifier = Modifier
-                        .padding(12.dp)
-                        .align(Alignment.Center)
-                        .size(48.dp),
-                    imageVector = Icons.Rounded.LibreSudokuIconAlt,
-                    contentDescription = null
-                )
-            }
+            SculptedGameEmblem(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                size = 72.dp
+            )
             Spacer(modifier = Modifier.height(16.dp))
             Row(
                 modifier = Modifier

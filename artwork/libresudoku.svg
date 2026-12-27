@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>LibreSudoku</title>
+  <defs>
+    <linearGradient id="violet" x2="0" y2="1">
+      <stop stop-color="#6846ff"/>
+      <stop offset=".46" stop-color="#5826f2"/>
+      <stop offset="1" stop-color="#3c0bbe"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".02" cy="0" r="1.05">
+      <stop stop-color="#9e9dff" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#6759ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="porcelain" x2=".56" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".43" stop-color="#f1eaff"/>
+      <stop offset="1" stop-color="#d6c8fb"/>
+    </linearGradient>
+    <linearGradient id="lilac" x2=".16" y2="1">
+      <stop stop-color="white"/>
+      <stop offset=".35" stop-color="#e5dfff"/>
+      <stop offset=".88" stop-color="#c0aff1"/>
+      <stop offset="1" stop-color="#9d7ded"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".42" y2="1">
+      <stop stop-color="#fffaa3"/>
+      <stop offset=".27" stop-color="#ffe653"/>
+      <stop offset="1" stop-color="#ffbc12"/>
+    </linearGradient>
+    <linearGradient id="amber" x2=".18" y2="1">
+      <stop stop-color="#fffaac"/>
+      <stop offset=".6" stop-color="#ffbe12"/>
+      <stop offset=".9" stop-color="#ff980c"/>
+      <stop offset="1" stop-color="#de6206"/>
+    </linearGradient>
+    <linearGradient id="glaze" x2=".55" y2=".74">
+      <stop stop-color="#fff"/>
+      <stop offset=".32" stop-color="#fff" stop-opacity=".28"/>
+      <stop offset=".72" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".15"/>
+    </linearGradient>
+    <linearGradient id="ink" x2=".18" y2="1">
+      <stop stop-color="#2d1677"/>
+      <stop offset=".47" stop-color="#422095"/>
+      <stop offset="1" stop-color="#31137f"/>
+    </linearGradient>
+    <filter id="soft" x="-.25" y="-.25" width="1.5" height="1.5">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <filter id="press" color-interpolation-filters="sRGB">
+      <feOffset in="SourceAlpha" dy="3" dx="1"/>
+      <feGaussianBlur stdDeviation="3" result="pressed"/>
+      <feComposite in="SourceAlpha" in2="pressed" operator="out" result="rim"/>
+      <feFlood flood-color="#170052" flood-opacity=".76"/>
+      <feComposite in2="rim" operator="in"/>
+      <feComposite in2="SourceGraphic" operator="over"/>
+    </filter>
+    <filter id="cast" x="-.35" y="-.35" width="1.7" height="1.7" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+      <feOffset dx="3" dy="17" result="blur"/>
+      <feFlood flood-color="#21056d" flood-opacity=".72"/>
+      <feComposite in2="blur" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <rect id="base" x="-126" y="-126" width="252" height="252" rx="56"/>
+    <rect id="face" x="-121" y="-120" width="238" height="231" rx="51"/>
+    <path id="glint" d="M-114-56Q-115-115-56-114Q-104-99-114-56" fill="#fff" filter="url(#soft)"/>
+    <g id="tile">
+      <use xlink:href="#base"/>
+      <use xlink:href="#face" fill="url(#porcelain)" filter="url(#soft)"/>
+      <use xlink:href="#face" fill="none" stroke="url(#glaze)" stroke-width="8" filter="url(#soft)"/>
+      <use xlink:href="#glint"/>
+    </g>
+    <g id="outer" fill="url(#lilac)">
+      <use xlink:href="#tile" x="-270" y="-270"/>
+      <use xlink:href="#tile" y="-270"/>
+      <use xlink:href="#tile" x="270" y="-270"/>
+      <use xlink:href="#tile" x="-270"/>
+      <use xlink:href="#tile" x="270"/>
+      <use xlink:href="#tile" x="-270" y="270"/>
+      <use xlink:href="#tile" y="270"/>
+      <use xlink:href="#tile" x="270" y="270"/>
+    </g>
+    <g id="center" transform="rotate(-8)">
+      <use xlink:href="#base" fill="url(#amber)"/>
+      <use xlink:href="#face" fill="url(#gold)" filter="url(#soft)"/>
+      <use xlink:href="#face" fill="none" stroke="url(#glaze)" stroke-width="8" filter="url(#soft)"/>
+      <use xlink:href="#glint"/>
+    </g>
+    <!-- Draw the digits as outlines so exports are independent of installed fonts. -->
+    <g id="digits" transform="translate(0 -4)">
+      <path transform="translate(-270 -270)" d="M-56-41C-49-67-24-80 3-80C36-80 57-60 57-34C57-11 43 2 26 17L-1 41H40C67 41 67 80 40 80H-40C-59 80-67 59-54 45L0-5C11-15 18-23 18-31C18-39 12-45 2-45C-8-45-14-40-19-29C-29-9-62-18-56-41Z"/>
+      <path transform="rotate(-8)" fill-rule="evenodd" d="M20 18C11 24 1 27-12 27C-44 27-63 5-63-25C-63-56-38-81-2-81C38-81 63-54 63-9C63 50 28 82-16 82C-35 82-45 75-45 62C-45 51-37 45-25 45C-2 46 14 36 20 18ZM-24-26C-24-12-15-3-1-3C13-3 22-12 22-26C22-39 13-48-1-48C-15-48-24-39-24-26Z"/>
+      <path transform="translate(270 270)" d="M-43-79H40C60-79 67-62 59-46L-3 68C-16 92-53 74-40 49L10-40H-43C-70-40-70-79-43-79Z"/>
+    </g>
+    <mask id="cutouts" maskUnits="userSpaceOnUse" x="-512" y="-512" width="1024" height="1024">
+      <rect x="-512" y="-512" width="1024" height="1024" fill="white"/>
+      <use xlink:href="#digits" fill="black"/>
+    </mask>
+  </defs>
+  <g id="background">
+    <rect width="1024" height="1024" fill="url(#violet)"/>
+    <rect width="1024" height="1024" fill="url(#light)"/>
+  </g>
+  <g transform="translate(512 512)">
+    <g id="foreground">
+      <use xlink:href="#outer" filter="url(#cast)"/>
+      <use xlink:href="#center" filter="url(#cast)"/>
+      <use xlink:href="#digits" fill="white" opacity=".68" y="2"/>
+      <use xlink:href="#digits" fill="url(#ink)" filter="url(#press)"/>
+    </g>
+    <g id="monochrome" display="none" mask="url(#cutouts)">
+      <use xlink:href="#outer"/>
+      <use xlink:href="#center"/>
+    </g>
+  </g>
+</svg>

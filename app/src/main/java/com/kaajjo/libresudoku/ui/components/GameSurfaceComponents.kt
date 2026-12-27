@@ -8,6 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -69,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.kaajjo.libresudoku.R
 import com.kaajjo.libresudoku.core.Cell
 import com.kaajjo.libresudoku.core.qqwing.GameDifficulty
 
@@ -314,47 +317,11 @@ fun GameIconPillButton(
 
 @Composable
 fun SculptedGameEmblem(modifier: Modifier = Modifier, size: Dp = 52.dp) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier.size(size),
-        shape = RoundedCornerShape(size * 0.32f),
-        color = colors.primaryContainer,
-        border = BorderStroke(1.dp, colors.onPrimaryContainer.copy(alpha = 0.14f)),
-        shadowElevation = 3.dp
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawRect(
-                Brush.verticalGradient(listOf(colors.primaryContainer, colors.primaryContainer.darken(0.1f)))
-            )
-            drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.2f), Color.Transparent)))
-            val edge = this.size.minDimension
-            val inset = edge * 0.23f
-            val grid = edge - inset * 2f
-            val cell = grid / 3f
-            val ink = colors.onPrimaryContainer
-            val lineWidth = (edge * 0.028f).coerceAtLeast(1f)
-            drawRoundRect(
-                color = ink,
-                topLeft = Offset(inset, inset),
-                size = Size(grid, grid),
-                cornerRadius = CornerRadius(edge * 0.05f),
-                style = Stroke(lineWidth)
-            )
-            for (index in 1..2) {
-                val position = inset + cell * index
-                drawLine(ink, Offset(position, inset), Offset(position, inset + grid), lineWidth, StrokeCap.Round)
-                drawLine(ink, Offset(inset, position), Offset(inset + grid, position), lineWidth, StrokeCap.Round)
-            }
-            listOf(0 to 0, 2 to 1, 1 to 2).forEachIndexed { index, (column, row) ->
-                drawRoundRect(
-                    color = if (index == 1) colors.primary else ink,
-                    topLeft = Offset(inset + cell * (column + 0.28f), inset + cell * (row + 0.28f)),
-                    size = Size(cell * 0.44f, cell * 0.44f),
-                    cornerRadius = CornerRadius(edge * 0.02f)
-                )
-            }
-        }
-    }
+    Image(
+        painter = painterResource(R.drawable.sudoku_mark),
+        contentDescription = null,
+        modifier = modifier.size(size).shadow(3.dp, RoundedCornerShape(size * 0.24f))
+    )
 }
 
 @Composable

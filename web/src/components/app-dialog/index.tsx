@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { useApp } from '../../ui/context.tsx'
 import { useI18n } from '../../i18n/use-i18n.ts'
 import type { TranslationKey } from '../../i18n/en.ts'
+import { BrandMark } from '../brand-mark/index.tsx'
 import './styles.css'
 
 export const AppDialog = observer(function AppDialog() {
@@ -24,7 +25,7 @@ export const AppDialog = observer(function AppDialog() {
       if (event.key === 'Escape') store.dismissDialog()
     }}>
       <div className="modal-card">
-        <div className="modal-puzzle-icon" aria-hidden="true">9</div>
+        <div className="modal-puzzle-icon"><BrandMark /></div>
         <h2 id="dialog-title">{t(titleKey)}</h2>
         {copyKey ? <p>{t(copyKey)}</p> : null}
         {importing ? (
