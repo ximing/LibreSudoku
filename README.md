@@ -1,10 +1,12 @@
 # LibreSudoku
 
-**A calm, tactile Sudoku game for Android — offline first, connected when you choose.**
+**[Play in your browser](https://shudu.aimo.plus/)** · [HarmonyOS client](harmony/README.md) · [Web build](web/README.md) · [Screenshots](https://ximing.ren/works/libresudoku/)
 
-LibreSudoku combines a boutique tabletop interface with classic and Killer puzzles, daily challenges, and optional cloud progress and global leaderboards. Built with Kotlin, Jetpack Compose, and Material 3, it continues the open-source work of [kaajjo/Libre-Sudoku](https://github.com/kaajjo/Libre-Sudoku).
+This fork of [Libre-Sudoku](https://github.com/kaajjo/Libre-Sudoku) keeps the Android app and adds a native HarmonyOS client, a web version and optional cloud sync. Start a classic or Killer puzzle in the browser. You can play locally without an account.
 
-**中文简介：** LibreSudoku 是一款离线优先的开源安卓数独游戏。全屏游戏大厅、陶瓷棋盘与立体按键，搭配每日挑战、解题教学和可关闭的桌游音效；可选用 Aimo 统一账号、游客或用户名密码登录，同步进度并参与全球排行榜。支持普通与杀手数独、6×6 / 9×9 / 12×12 棋盘、四档难度，以及浅色、深色和 AMOLED 主题。
+**[直接试玩网页版](https://shudu.aimo.plus/)** · [鸿蒙原生版](harmony/README.md) · [折叠屏图集](https://ximing.ren/works/libresudoku/)
+
+这个版本在原有 Android 工程上增加了鸿蒙和网页客户端。先选经典或杀手数独，卡住时可以跟着提示看推理过程。本地对局无需账号，登录后可选择同步进度。
 
 ## Play at your own pace
 
