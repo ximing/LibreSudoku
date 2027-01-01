@@ -15,8 +15,8 @@ const previousURL = local.DATABASE_URL ? new URL(local.DATABASE_URL) : undefined
 const appPassword = previousURL?.username === 'libresudoku_app' && /^[A-Za-z0-9]{32,}$/.test(previousURL.password)
   ? previousURL.password : randomBytes(32).toString('hex');
 const jwtSecret = local.JWT_SECRET && /^[a-f0-9]{64}$/.test(local.JWT_SECRET) ? local.JWT_SECRET : randomBytes(32).toString('hex');
-const host = process.env.POSTGRES_HOST ?? '222.128.65.91';
-const port = Number(process.env.POSTGRES_PORT ?? '25432');
+const host = process.env.POSTGRES_HOST ?? '192.168.9.109';
+const port = Number(process.env.POSTGRES_PORT ?? '5432');
 // Persist first, so an interrupted bootstrap can safely repeat the same password.
 await writeFile('.env', `DATABASE_URL=postgres://libresudoku_app:${appPassword}@${host}:${port}/libresudoku?sslmode=disable\nJWT_SECRET=${jwtSecret}\nPORT=3020\nAUTO_MIGRATE=true\n`, { mode: 0o600 });
 await chmod('.env', 0o600);
